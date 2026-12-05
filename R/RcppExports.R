@@ -72,9 +72,6 @@ NULL
 #' @return Sample from Beta(a, b).
 NULL
 
-#' @title The Log-Normal Distribution
-NULL
-
 #' @title Metropolis acceptance step
 #' @description Given a probaility, randomly accepts by sampling from a uniform 
 #' distribution.
