@@ -73,7 +73,10 @@ rankNormalizedRhat <- function(chains) {
   split_chains <- .splitChains(chains)
 
   bulk <- .rhatAndEss(.rankNormalize(split_chains))
-  folded <- .rhatAndEss(.rankNormalize(abs(split_chains - stats::median(split_chains))))
+  # Fold about the median of all draws before splitting, as 'posterior' does;
+  # with an odd number of draws the split drops the middle one, which would
+  # otherwise move the median.
+  folded <- .rhatAndEss(.rankNormalize(.splitChains(abs(chains - stats::median(chains)))))
 
   # Tail ESS (Vehtari et al., 2021, Section 4.2): the smaller of the ESS of the
   # indicators of the 5% and 95% quantiles; undefined (NA) if either indicator is
@@ -218,7 +221,8 @@ rankNormalizedRhat <- function(chains) {
 #' \code{\link{batchSemiSupervisedMixtureModel}} (or one element of the
 #' output of \code{\link{fitBatchMix}}).
 #' @param burn Number of iterations to discard as burn-in. Defaults to half
-#' the chain length, as in \code{\link{assessConvergence}}.
+#' the chain length, or the adaptation period \code{n_burn} of an
+#' auto-tuned chain if that is longer, as in \code{\link{assessConvergence}}.
 #' @return A single number: the BICM of the chain, with attributes
 #' \code{l_max} (\eqn{\hat{\ell}_{\max}}) and \code{d_eff} (\eqn{\hat{d}}).
 #' @references Raftery, A. E., Newton, M. A., Satagopan, J. M. and
@@ -238,12 +242,12 @@ calcBICM <- function(chain, burn = NULL) {
   n_iter <- chain$n_iter
   thin <- chain$thin
   if (is.null(burn)) {
-    burn <- if (is.null(n_iter)) 0 else floor(n_iter / 2)
+    burn <- .defaultBurn(chain)
   }
   # A chain already trimmed by processMCMCChain() holds fewer draws than the
   # sampler saved; its burn-in has been applied, so do not drop more.
   already_burned <- !is.null(n_iter) && !is.null(thin) && length(loglik) < floor(n_iter / thin)
-  first_retained <- if (is.null(thin) || already_burned) 1L else max(1L, ceiling((burn + thin) / thin))
+  first_retained <- if (is.null(thin) || already_burned) 1L else .firstRetainedDraw(burn, thin)
   loglik <- loglik[min(first_retained, length(loglik)):length(loglik)]
   if (length(loglik) < 2L) {
     stop("BICM needs at least two retained draws.")
@@ -280,7 +284,9 @@ calcBICM <- function(chain, burn = NULL) {
 #' labels.
 #' @param mcmc_chains Output of \code{\link{runMCMCChains}}.
 #' @param burn Number of iterations to discard as burn-in before computing
-#' diagnostics. Defaults to half the chain length.
+#' diagnostics. Defaults to half the chain length, or the adaptation period
+#' \code{n_burn} of an auto-tuned chain if that is longer: draws taken while
+#' the proposals were adapting do not come from one fixed Markov kernel.
 #' @param statistic Which permutation-invariant trace to assess
 #' convergence on: \code{"complete_likelihood"} (default),
 #' \code{"observed_likelihood"} or \code{"BIC"}.
@@ -304,9 +310,9 @@ assessConvergence <- function(mcmc_chains,
   n_iter <- mcmc_chains[[1]]$n_iter
   thin <- mcmc_chains[[1]]$thin
   if (is.null(burn)) {
-    burn <- floor(n_iter / 2)
+    burn <- max(vapply(mcmc_chains, .defaultBurn, numeric(1)))
   }
-  first_retained <- max(1L, ceiling((burn + thin) / thin))
+  first_retained <- .firstRetainedDraw(burn, thin)
 
   traces <- lapply(mcmc_chains, function(ch) {
     n_saved <- length(ch[[statistic]])

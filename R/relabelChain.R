@@ -47,6 +47,7 @@
 #' @return \code{mcmc_output} with \code{samples} and every present
 #' cluster-indexed array (\code{means}, \code{covariance}, \code{mean_sum},
 #' \code{cov_comb}, \code{weights}, \code{t_df}, \code{gamma}, \code{w_batch},
+#' \code{eta_logit}, \code{pp_mu}, \code{pp_tau2}, \code{gp_beta},
 #' \code{alloc}) permuted, iteration by iteration, onto the common reference
 #' labelling. Fields that are absent (e.g. \code{t_df} for a non-MVT fit) are
 #' left untouched.
@@ -100,6 +101,15 @@ relabelChain <- function(mcmc_output, K_max = mcmc_output[["K_max"]],
   has_w_batch <- !is.null(mcmc_output[["w_batch"]]) &&
     !is.null(mcmc_output[["weight_prior_type"]]) && mcmc_output[["weight_prior_type"]] > 0
   has_alloc <- !is.null(mcmc_output[["alloc"]])
+  weight_prior_used <- !is.null(mcmc_output[["weight_prior_type"]]) && mcmc_output[["weight_prior_type"]] > 0
+  # (B, K, n_saved), cluster on the 2nd axis, like w_batch.
+  has_eta_logit <- weight_prior_used && !is.null(mcmc_output[["eta_logit"]])
+  # (K, n_saved), cluster on the rows.
+  k_by_draw <- if (weight_prior_used) {
+    intersect(c("pp_mu", "pp_tau2", "gp_beta"), names(mcmc_output))
+  } else {
+    character(0)
+  }
 
   z_ref <- samples[n_saved, ]
   identity_perm <- seq_len(K_max)
@@ -190,6 +200,14 @@ relabelChain <- function(mcmc_output, K_max = mcmc_output[["K_max"]],
     if (has_alloc) {
       # alloc is (N, K, n_saved) - cluster is the 2nd (column) axis.
       mcmc_output[["alloc"]][, , t] <- mcmc_output[["alloc"]][, inv_perm, t]
+    }
+
+    if (has_eta_logit) {
+      mcmc_output[["eta_logit"]][, , t] <- mcmc_output[["eta_logit"]][, inv_perm, t]
+    }
+
+    for (name in k_by_draw) {
+      mcmc_output[[name]][, t] <- mcmc_output[[name]][inv_perm, t]
     }
   }
 

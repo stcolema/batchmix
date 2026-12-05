@@ -27,6 +27,7 @@ should ordinarily be applied first (see \code{\link{processMCMCChain}}).}
 \code{mcmc_output} with \code{samples} and every present
 cluster-indexed array (\code{means}, \code{covariance}, \code{mean_sum},
 \code{cov_comb}, \code{weights}, \code{t_df}, \code{gamma}, \code{w_batch},
+\code{eta_logit}, \code{pp_mu}, \code{pp_tau2}, \code{gp_beta},
 \code{alloc}) permuted, iteration by iteration, onto the common reference
 labelling. Fields that are absent (e.g. \code{t_df} for a non-MVT fit) are
 left untouched.

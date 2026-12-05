@@ -30,9 +30,10 @@ its search; it is now done by the local, single-threaded ``minVI()``.}
 \value{
 A named list of quantities related to prediction/clustering:
 
- * ``allocation_probability``: List with an $(N x K)$ matrix if the model is
-   semi-supervised. The point estimate of the allocation probabilities for
-   each data point to each class.
+ * ``allocation_probability``: For a semi-supervised model, the $(N x K)$
+   matrix of allocation probabilities, averaged over chains after aligning
+   each chain's component labels to the first chain's. Absent for an
+   unsupervised model, whose labels are arbitrary.
 
  * ``prob``: $N$ vector of the point estimate of the probability of being
    allocated to the class with the highest probability.

@@ -415,12 +415,14 @@ simulatePosteriorPredictive <- function(mcmc_output,
   }
   N <- length(batch_vec)
 
-  first_retained <- max(1L, ceiling((burn + thin) / thin))
-  eligible <- seq(first_retained, n_saved)
-  if (length(eligible) == 0) {
+  first_retained <- .firstRetainedDraw(burn, thin)
+  if (first_retained > n_saved) {
     stop("No retained iterations remain after applying `burn`.")
   }
-  draw_idx <- sample(eligible, size = min(n_draws, length(eligible)), replace = FALSE)
+  eligible <- seq.int(first_retained, n_saved)
+  # Indexing, not sample(eligible): with one eligible draw, sample() would
+  # draw from 1:eligible instead.
+  draw_idx <- eligible[sample.int(length(eligible), size = min(n_draws, length(eligible)))]
 
   simulate_one <- function(r) {
     labels_r <- mcmc_output$samples[r, ]

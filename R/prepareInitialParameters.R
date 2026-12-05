@@ -8,7 +8,8 @@
 #' @param initial_batch_shift A $P x B$ matrix of initial values for the batch
 #' shift effect Defaults to draws from the prior distribution.
 #' @param initial_batch_scale A $P x B$ matrix of initial values for the batch
-#' scales Defaults to draws from the prior distribution.
+#' scales, each greater than 1 (the support of the batch scale). Defaults to
+#' draws from the prior distribution.
 #' @param initial_class_df A $K$ vector of initial values for the class degrees
 #' of freedom. Defaults to draws from the prior distribution.
 #' @param P Integer. The number of measurements for each sample in the dataset

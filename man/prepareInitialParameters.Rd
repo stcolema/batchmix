@@ -27,7 +27,8 @@ class covariance matrices. Defaults to draws from the prior distribution.}
 shift effect Defaults to draws from the prior distribution.}
 
 \item{initial_batch_scale}{A $P x B$ matrix of initial values for the batch
-scales Defaults to draws from the prior distribution.}
+scales, each greater than 1 (the support of the batch scale). Defaults to
+draws from the prior distribution.}
 
 \item{initial_class_df}{A $K$ vector of initial values for the class degrees
 of freedom. Defaults to draws from the prior distribution.}

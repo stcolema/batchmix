@@ -304,3 +304,154 @@ test_that("runBatchMix() and simulatePriorPredictive() default to a Dirichlet(1 
     K_max = 5, verbose = FALSE)
   expect_equal(fit$alpha, 1 / 5)
 })
+
+test_that("the burn-in covers the adaptation period and drops floor(burn / thin) draws (L1, L2)", {
+  ll <- c(-50, -40, -30, -20, -10, -35, -45, -25, -60, -55)
+  chain <- list(
+    n_iter = 100, thin = 10, N = 50, observed_likelihood = ll, BIC = ll,
+    complete_likelihood = ll, auto_tune = TRUE, n_burn = 80
+  )
+  # The adaptation period (80) is longer than half the chain (50).
+  expect_equal(batchmix:::.defaultBurn(chain), 80)
+  expect_equal(calcBICM(chain), calcBICM(chain, burn = 80))
+  expect_equal(batchmix:::.defaultBurn(modifyList(chain, list(auto_tune = FALSE))), 50)
+  # An adaptation period as long as the chain is ignored.
+  expect_equal(batchmix:::.defaultBurn(modifyList(chain, list(n_burn = 100))), 50)
+
+  # Draw j is saved at iteration j * thin, so a burn-in of 55 iterations
+  # drops draws 1-5 (iterations 10-50), the same as processMCMCChain().
+  expect_identical(batchmix:::.firstRetainedDraw(55, 10), 6L)
+  expect_identical(batchmix:::.firstRetainedDraw(50, 10), 6L)
+  expect_identical(batchmix:::.firstRetainedDraw(0, 10), 1L)
+  expect_equal(calcBICM(chain, burn = 55), calcBICM(chain, burn = 50))
+
+  # assessConvergence() uses the same default: 200 iterations adapted for
+  # 160 keep the last 4 of 20 draws.
+  ll20 <- c(ll, ll + 1)
+  long <- modifyList(chain, list(
+    n_iter = 200, n_burn = 160, observed_likelihood = ll20, BIC = ll20, complete_likelihood = ll20
+  ))
+  chains <- list(long, modifyList(long, list(BIC = ll20 - 5)))
+  conv <- suppressWarnings(assessConvergence(chains, statistic = "BIC"))
+  expect_equal(conv$chain_bic, c(mean(ll20[17:20]), mean(ll20[17:20] - 5)))
+
+  set.seed(8)
+  d <- make_two_class_batches(8, B = 2, P = 2, n_per_batch = 20)
+  fit <- batchSemiSupervisedMixtureModel(
+    d$X, n_iter = 55, thin = 10, initial_labels = d$labels, fixed = d$fixed,
+    batch_vec = d$batch_vec, type = "MVN", K_max = 2, verbose = FALSE
+  )
+  processed <- processMCMCChain(fit, burn = 25)
+  expect_equal(nrow(processed$samples), nrow(fit$samples) - 2)
+  expect_equal(batchmix:::.batchmixRetainedDraws(fit, burn = 25), 3:5)
+})
+
+test_that("simulatePosteriorPredictive() stops cleanly when the burn-in leaves nothing (L3)", {
+  set.seed(9)
+  d <- make_two_class_batches(9, B = 2, P = 2, n_per_batch = 20)
+  fit <- batchSemiSupervisedMixtureModel(
+    d$X, n_iter = 50, thin = 10, initial_labels = d$labels, fixed = d$fixed,
+    batch_vec = d$batch_vec, type = "MVN", K_max = 2, verbose = FALSE
+  )
+  expect_error(
+    simulatePosteriorPredictive(fit, d$batch_vec, n_draws = 2, burn = 60),
+    "No retained iterations"
+  )
+  # With one retained draw that draw (the fifth) is used, not one of 1-5.
+  expect_length(simulatePosteriorPredictive(fit, d$batch_vec, n_draws = 3, burn = 40), 1)
+})
+
+test_that("predictFromMultipleChains() aligns the chains' labels before pooling (L5)", {
+  ref <- c(0, 0, 0, 1, 1, 1, 2, 2)
+  swapped <- c(0, 0, 0, 2, 2, 2, 1, 1)
+  alloc_ref <- diag(3)[ref + 1, ]
+  make_chain <- function(z, alloc, w) {
+    list(
+      samples = rbind(z, z), allocation_probability = alloc, weights = rbind(w, w),
+      N = 8, K_max = 3, n_iter = 20, thin = 10, Semisupervised = TRUE, fixed = c(1, rep(0, 7))
+    )
+  }
+  chains <- list(
+    make_chain(ref, alloc_ref, c(0.4, 0.35, 0.25)),
+    make_chain(swapped, diag(3)[swapped + 1, ], c(0.4, 0.25, 0.35))
+  )
+  out <- predictFromMultipleChains(chains, burn = 0, chains_already_processed = TRUE)
+  expect_equal(out$allocation_probability, alloc_ref)
+  expect_equal(out$pred, ref + 1)
+  expect_true(all(out$samples[3:4, ] == rbind(ref, ref)))
+  expect_equal(out$weights[3, ], out$weights[1, ])
+
+  unsupervised <- lapply(chains, function(ch) modifyList(ch, list(Semisupervised = FALSE, fixed = rep(0, 8))))
+  out_u <- predictFromMultipleChains(unsupervised, burn = 0, chains_already_processed = TRUE)
+  expect_null(out_u$allocation_probability)
+})
+
+test_that("processMCMCChain() trims latent_data and relabels the weight-prior traces (L6)", {
+  set.seed(10)
+  d <- make_two_class_batches(10, B = 3, P = 2, n_per_batch = 20)
+  fit <- batchSemiSupervisedMixtureModel(
+    d$X, n_iter = 40, thin = 10, initial_labels = d$labels, fixed = d$fixed,
+    batch_vec = d$batch_vec, type = "MVN", K_max = 3, verbose = FALSE
+  )
+  processed <- processMCMCChain(fit, burn = 20)
+  expect_equal(dim(processed$latent_data)[3], 2)
+
+  # Swap components 2 and 3 in the first of two draws: relabelChain() must
+  # move pp_mu, pp_tau2, gp_beta and eta_logit with the labels.
+  ch <- list(
+    samples = rbind(c(0, 2, 2, 1), c(0, 1, 1, 2)), K_max = 3, B = 2, P = 1,
+    weight_prior_type = 1, fixed = c(1, 0, 0, 0),
+    pp_mu = cbind(c(1, 3, 2), c(1, 2, 3)), pp_tau2 = cbind(c(1, 3, 2), c(1, 2, 3)),
+    gp_beta = cbind(c(1, 3, 2), c(1, 2, 3)),
+    eta_logit = array(rep(c(1, 1, 3, 3, 2, 2, 1, 1, 2, 2, 3, 3), 1), c(2, 3, 2))
+  )
+  out <- relabelChain(ch)
+  expect_equal(out$pp_mu[, 1], c(1, 2, 3))
+  expect_equal(out$pp_tau2[, 1], c(1, 2, 3))
+  expect_equal(out$gp_beta[, 1], c(1, 2, 3))
+  expect_equal(out$eta_logit[, , 1], matrix(rep(1:3, each = 2), 2))
+})
+
+test_that("an explicit gp_length_scale = 1 is kept (L7)", {
+  set.seed(11)
+  d <- make_two_class_batches(11, B = 4, P = 2, n_per_batch = 10)
+  fit_gp <- function(...) {
+    batchSemiSupervisedMixtureModel(
+      d$X, n_iter = 10, thin = 5, initial_labels = d$labels, fixed = d$fixed,
+      batch_vec = d$batch_vec, type = "MVN", K_max = 2, verbose = FALSE,
+      batch_weight_prior = "gp", gp_kernel = "matern32", batch_coordinates = c(0, 1, 2, 10), ...
+    )
+  }
+  expect_equal(unique(as.numeric(fit_gp(gp_length_scale = 1)$gp_length_scale)), 1)
+  expect_false(isTRUE(all.equal(unique(as.numeric(fit_gp()$gp_length_scale)), 1)))
+  expect_error(fit_gp(gp_length_scale = 0), "positive")
+})
+
+test_that("bad starting values and windows are rejected with clear messages (L8, L9, L10)", {
+  set.seed(12)
+  d <- make_two_class_batches(12, B = 2, P = 2, n_per_batch = 10)
+  run <- function(...) {
+    batchSemiSupervisedMixtureModel(
+      d$X, n_iter = 10, thin = 5, batch_vec = d$batch_vec, type = "MVN", verbose = FALSE, ...
+    )
+  }
+  expect_error(
+    run(initial_labels = d$labels, fixed = d$fixed, K_max = 2,
+      initial_batch_scale = matrix(c(1, 1.5, 1.5, 1.5), 2, 2)),
+    "greater than 1"
+  )
+  expect_error(
+    run(initial_labels = rep(0:2, length.out = 20), fixed = rep(0, 20), K_max = 2),
+    "K_max must be at least"
+  )
+  expect_error(batchmixControl(r_proposal_window = 0), "positive")
+  expect_error(batchmixControl(eta_proposal_window = -0.1), "positive")
+  expect_error(
+    batchmix:::checkProposalWindows(0.1, 0.1, 0.1, 0.1, 0.1, gamma_proposal_window = 0),
+    "gamma_proposal_window"
+  )
+  expect_warning(
+    batchmix:::checkProposalWindows(0.1, 0.1, 0.1, 0.1, 0.1, sigma_proposal_window = 2),
+    "sigma_proposal_window"
+  )
+})

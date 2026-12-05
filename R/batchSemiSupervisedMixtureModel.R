@@ -131,7 +131,7 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             batch_weight_prior = NULL,
                                             batch_coordinates = NULL,
                                             gp_tau2 = NULL,
-                                            gp_length_scale = 1.0,
+                                            gp_length_scale = NULL,
                                             gp_kernel = "rw1",
                                             sample_gp_hyperparameters = FALSE,
                                             pp_tau2_shape = 2.0,
@@ -227,6 +227,12 @@ batchSemiSupervisedMixtureModel <- function(X,
     if (max(initial_labels) != (length(unique(initial_labels)) - 1)) {
       stop("initial labels are not all contiguous integers.")
     }
+    if (max(initial_labels) > K_max - 1) {
+      stop(
+        "initial_labels has ", max(initial_labels) + 1, " distinct labels but K_max is ",
+        K_max, "; K_max must be at least the number of distinct initial labels."
+      )
+    }
   } else {
     # A continued chain's labels index the components of the parameters
     # passed with them (0 to K_max - 1). Empty components are allowed and
@@ -269,7 +275,13 @@ batchSemiSupervisedMixtureModel <- function(X,
     m_proposal_window,
     S_proposal_window,
     t_df_proposal_window,
-    verbose
+    verbose,
+    r_proposal_window = r_proposal_window,
+    sigma_proposal_window = sigma_proposal_window,
+    gamma_proposal_window = gamma_proposal_window,
+    eta_proposal_window = eta_proposal_window,
+    gp_hyperparameter_proposal_window = gp_hyperparameter_proposal_window,
+    s_scale_proposal_window = s_scale_proposal_window
   )
 
   # The proposal windows for these objects are narrower for larger quantities,
@@ -319,8 +331,17 @@ batchSemiSupervisedMixtureModel <- function(X,
   gp_kernel <- match.arg(gp_kernel, c("rw1", "rw2", "matern32"))
   gp_kernel_type <- .gpKernelCode(gp_kernel)
   if (is.null(gp_tau2)) {
-    # The mode of each kernel's default tau2 prior (see sampler.cpp).
+    # Near the mode of each kernel's default tau2 prior, InvGamma(2, rate)
+    # with mode rate / 3 (see sampler.cpp): 4 / 3 for matern32, 20 / 3, 500.
     gp_tau2 <- switch(gp_kernel, matern32 = 1.0, rw1 = 20 / 3, rw2 = 500)
+  }
+  # A non-positive value tells the sampler that no length scale was given,
+  # so that it starts at the mode of the calibrated prior.
+  if (is.null(gp_length_scale)) {
+    gp_length_scale <- -1.0
+  } else if (!is.numeric(gp_length_scale) || length(gp_length_scale) != 1L ||
+    !is.finite(gp_length_scale) || gp_length_scale <= 0) {
+    stop("gp_length_scale must be NULL or a single positive number.")
   }
   gp_coordinate_origin <- 0
   gp_coordinate_scale <- 1
@@ -369,6 +390,21 @@ batchSemiSupervisedMixtureModel <- function(X,
     B,
     type
   )
+
+  # The batch scale has support (1, Inf); the sampler fails opaquely on a
+  # starting value at or below 1. MVN_MIXED binary columns are pinned at 1.
+  if (!is.null(initial_batch_scale)) {
+    continuous <- !(type == "MVN_MIXED" & column_type == 1)
+    bad <- !is.finite(initial_batch_scale[continuous, , drop = FALSE]) |
+      initial_batch_scale[continuous, , drop = FALSE] <= 1
+    if (any(bad)) {
+      stop(
+        "initial_batch_scale must be greater than 1: the batch scale has support (1, Inf)",
+        if (type == "MVN_MIXED") " (binary columns are fixed at 1 whatever is given)" else "",
+        "."
+      )
+    }
+  }
 
   class_means <- initial_parameters$class_means
   class_cov <- initial_parameters$class_cov

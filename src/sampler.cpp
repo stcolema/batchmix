@@ -467,9 +467,15 @@ void sampler::initialiseBatchWeightPrior(
     // close to 1, where the mean can itself be large or undefined) rather
     // than starting the chain somewhere the prior has just decided is
     // implausible.
-    if (gp_length_scale == 1.0) {
+    if (!(gp_length_scale > 0.0)) {
       gp_length_scale = gp_length_scale_prior_rate / (gp_length_scale_prior_shape + 1.0);
     }
+  }
+  // A non-positive length scale means none was given (see
+  // batchSemiSupervisedMixtureModel()); outside the calibrated case above the
+  // default is 1.
+  if (!(gp_length_scale > 0.0)) {
+    gp_length_scale = 1.0;
   }
 
   // tau2 (the marginal variance ON THE LOGIT SCALE) has no coordinate-unit

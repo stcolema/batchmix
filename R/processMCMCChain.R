@@ -132,6 +132,9 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
   # outright for point_estimate_method = "mean", and silently returned the
   # wrong shape (no averaging across iterations at all) for the median path.
   new_output$batch_corrected_data <- mcmc_output$batch_corrected_data[, , keep_indices, drop = FALSE]
+  if (!is.null(mcmc_output$latent_data)) {
+    new_output$latent_data <- mcmc_output$latent_data[, , keep_indices, drop = FALSE]
+  }
 
   # The model fit measurements
   new_output$observed_likelihood <- mcmc_output$observed_likelihood[keep_indices, ]

@@ -136,8 +136,9 @@ resolve a comma-grouped \code{@param} tag from another function.)}
 \item{convergence_burn}{Number of iterations treated as burn-in when
 assessing convergence across the chains just run (see
 ``assessConvergence``); does not affect the returned chains themselves,
-only the diagnostics attached to them. Defaults to half of ``n_iter``. Only
-used if ``n_chains >= 2``.}
+only the diagnostics attached to them. Defaults to half of ``n_iter``, or
+the adaptation period ``n_burn`` if that is longer. Only used if
+``n_chains >= 2``.}
 
 \item{m_scale}{The scale hyperparameter for the batch shift prior
 distribution. This defines the scale of the batch effect upon the mean and
@@ -162,7 +163,8 @@ the class covariance matrices. Defaults to draws from the prior distribution.}
 shift effect Defaults to draws from the prior distribution.}
 
 \item{initial_batch_scale}{A $P x B$ matrix of initial values for the batch
-scales Defaults to draws from the prior distribution.}
+scales, each greater than 1 (the support of the batch scale). Defaults to
+draws from the prior distribution.}
 
 \item{initial_class_df}{A $K$ vector of initial values for the class degrees
 of freedom. Defaults to draws from the prior distribution.}

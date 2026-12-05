@@ -136,7 +136,8 @@
 #' @param initial_batch_shift A $P x B$ matrix of initial values for the batch
 #' shift effect Defaults to draws from the prior distribution.
 #' @param initial_batch_scale A $P x B$ matrix of initial values for the batch
-#' scales Defaults to draws from the prior distribution.
+#' scales, each greater than 1 (the support of the batch scale). Defaults to
+#' draws from the prior distribution.
 #' @param initial_class_df A $K$ vector of initial values for the class degrees
 #' of freedom. Defaults to draws from the prior distribution.
 #' @param include_interaction Logical; if \code{TRUE}, add a batch x cluster
@@ -200,9 +201,14 @@
 #' \code{"gp"}. \code{gp_tau2} is the marginal variance (\code{"matern32"})
 #' or the innovation variance per unit of the rescaled [0, 1] coordinate
 #' (\code{"rw1"}, \code{"rw2"}); \code{gp_length_scale} is used only by
-#' \code{"matern32"}. \code{gp_tau2 = NULL} (the default) starts it at the
-#' mode of the kernel's own default prior (1, 20/3 and 500 for
-#' \code{"matern32"}, \code{"rw1"} and \code{"rw2"}). The two random-walk
+#' \code{"matern32"}. \code{gp_tau2 = NULL} (the default) sets it to 1,
+#' 20/3 and 500 for \code{"matern32"}, \code{"rw1"} and \code{"rw2"}: the
+#' modes of the two random-walk priors and, for \code{"matern32"}, close to
+#' the mode (4/3) of its InvGamma(2, 4) prior. \code{gp_length_scale = NULL}
+#' (the default) sets it to the mode of its prior, which is calibrated to the
+#' spacing of \code{batch_coordinates}; a value you give is used as it is.
+#' With \code{sample_gp_hyperparameters = FALSE} (the default) both are
+#' held at these values; otherwise the chain starts there. The two random-walk
 #' priors are inverse-gamma with shape 2 and mean 20 and 1500: on the unit
 #' time span they allow a change of about two logits over a fifth of it.
 #' @param gp_kernel The Gaussian process kernel when \code{batch_weight_prior}
@@ -362,7 +368,7 @@ runBatchMix <- function(X,
                         batch_weight_prior = NULL,
                         batch_coordinates = NULL,
                         gp_tau2 = NULL,
-                        gp_length_scale = 1.0,
+                        gp_length_scale = NULL,
                         gp_kernel = "rw1",
                         sample_gp_hyperparameters = FALSE,
                         pp_tau2_shape = 2.0,

@@ -130,6 +130,8 @@ test_that("rankNormalizedRhat agrees with the posterior package", {
     heavy_tailed = matrix(stats::rt(1500, df = 2), ncol = 3),
     not_mixed = cbind(rnorm(300, 0), rnorm(300, 1), rnorm(300, -1)),
     odd_length = matrix(rnorm(3 * 101), ncol = 3),
+    odd_short = matrix(rnorm(3 * 11), ncol = 3),
+    odd_scales = cbind(rnorm(1001), rnorm(1001, sd = 2), rnorm(1001)),
     discrete = matrix(sample(1:4, 600, replace = TRUE, prob = c(0.5, 0.3, 0.15, 0.05)), ncol = 3)
   )
   for (nm in names(cases)) {
@@ -139,7 +141,21 @@ test_that("rankNormalizedRhat agrees with the posterior package", {
       rhat = posterior::rhat(x), ess_bulk = posterior::ess_bulk(x), ess_tail = posterior::ess_tail(x)
     )
     expect_equal(ours$rhat, ref$rhat, tolerance = 1e-6, info = nm)
-    expect_equal(ours$ess_bulk, ref$ess_bulk, tolerance = 1e-6, info = nm)
-    expect_equal(ours$ess_tail, ref$ess_tail, tolerance = 1e-6, info = nm)
+    # The bulk and folded (tail) Rhat separately, as posterior computes them
+    # internally: max() alone can hide an error in the smaller one (L4, L12).
+    expect_equal(ours$rhat_bulk, posterior:::.rhat(posterior:::z_scale(posterior:::.split_chains(x))),
+      tolerance = 1e-6, info = nm
+    )
+    expect_equal(ours$rhat_tail,
+      posterior:::.rhat(posterior:::z_scale(posterior:::.split_chains(posterior:::fold_draws(x)))),
+      tolerance = 1e-6, info = nm
+    )
+    # With split chains shorter than 6 draws no autocorrelation can be
+    # estimated: we report the number of draws; posterior reports half of it,
+    # because its sum over rho_hat_t[1:max_t] with max_t = 0 indexes 1:0.
+    if (nm != "odd_short") {
+      expect_equal(ours$ess_bulk, ref$ess_bulk, tolerance = 1e-6, info = nm)
+      expect_equal(ours$ess_tail, ref$ess_tail, tolerance = 1e-6, info = nm)
+    }
   }
 })

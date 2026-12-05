@@ -12,7 +12,8 @@ calcBICM(chain, burn = NULL)
 output of \code{\link{fitBatchMix}}).}
 
 \item{burn}{Number of iterations to discard as burn-in. Defaults to half
-the chain length, as in \code{\link{assessConvergence}}.}
+the chain length, or the adaptation period \code{n_burn} of an
+auto-tuned chain if that is longer, as in \code{\link{assessConvergence}}.}
 }
 \value{
 A single number: the BICM of the chain, with attributes

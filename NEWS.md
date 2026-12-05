@@ -8,7 +8,7 @@
 
 ## Fixes from a second adversarial review: prediction and continuation
 
-See `inst/experiments/adversarial_review_20261205_1540.md` (H1-H3, M1, M2, M4-M8).
+See `inst/experiments/adversarial_review_20261205_1540.md` (H1-H3, M1, M2, M4-M8, L1-L12).
 Regression tests are in `tests/testthat/test-review-20261205.R`.
 
 * **`continueChain()` and `continueChains()` could continue a different model, or
@@ -76,6 +76,40 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   process with concentration 1 (Ishwaran & Zarepour, 2002) and the prior mean that
   Malsiner-Walli, Fruhwirth-Schnatter & Grun (2016) use for sparse finite mixtures; see
   `?runBatchMix`. Single-batch fits that relied on the old default will differ.
+
+* **Burn-in.** `assessConvergence()`, `calcBICM()`, `as_draws()` and `pointwiseLogLik()`
+  now default to half the chain or the adaptation period `n_burn` of an auto-tuned chain,
+  whichever is longer; draws taken while the proposals were adapting do not come from one
+  fixed Markov kernel. They, and `simulatePosteriorPredictive()`, also dropped
+  `ceiling(burn / thin)` saved draws where `processMCMCChain()` drops `floor(burn / thin)`
+  (the sampler saves draw j at iteration j * thin), so with a burn-in that is not a
+  multiple of `thin` the diagnostics and the point estimates used different draws. All
+  now drop `floor(burn / thin)`.
+* `simulatePosteriorPredictive()` gave "subscript out of bounds" when the burn-in left no
+  draws, and with exactly one retained draw it sampled from draws 1 to that draw's index.
+* The folded (tail) Rhat used the median of the split chains, which drops the middle
+  draw when the chain length is odd; it now folds about the median of all draws before
+  splitting, as `posterior` does. The reported Rhat changes only for odd chain lengths.
+  For split chains shorter than 6 draws the ESS still differs from `posterior` (the
+  number of draws here, half of it there).
+* `predictFromMultipleChains()` averaged allocation probabilities over chains that were
+  each relabelled to their own last draw, so unanchored components could be mixed
+  between chains. Chains are now aligned to the first before pooling the samples,
+  weights and allocation probabilities. For unsupervised fits `allocation_probability`
+  was a matrix of zeros; it is now absent.
+* `processMCMCChain()` left `latent_data` untrimmed, and `relabelChain()` did not permute
+  `pp_mu`, `pp_tau2`, `gp_beta` and `eta_logit` with the other cluster-indexed draws.
+* An explicit `gp_length_scale = 1` with `gp_kernel = "matern32"` was replaced by the mode
+  of the calibrated prior, because 1 was the "not supplied" default. The default is now
+  `NULL`, and a given value is used as it is.
+* `initial_batch_scale` at or below 1 (outside the support of the batch scale), and more
+  distinct `initial_labels` than `K_max`, now stop with a clear message instead of failing
+  inside the sampler. All eleven proposal windows are now checked to be positive (five
+  were), in `batchmixControl()` and in the sampler entry point.
+* Tests: the censoring check of `plotPredictiveCheck()` now inspects the function's
+  output; the agreement test with `posterior` compares the bulk and tail Rhat separately
+  and includes odd and very short chains; burn-ins that are not a multiple of `thin` are
+  tested.
 
 ## Fixes from an adversarial review of the samplers and priors
 
