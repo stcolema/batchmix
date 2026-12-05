@@ -12,8 +12,9 @@ test_that("batchmixControl() validates its arguments and prints", {
   expect_s3_class(batchmixControl(), "batchmix_control")
   expect_output(print(batchmixControl()), "batchmix control")
 
-  expect_error(batchmixControl(mu_proposal_window = "a"), "single numeric")
-  expect_error(batchmixControl(mu_proposal_window = c(1, 2)), "single numeric")
+  expect_error(batchmixControl(mu_proposal_window = "a"), "single positive number")
+  expect_error(batchmixControl(mu_proposal_window = c(1, 2)), "single positive number")
+  expect_error(batchmixControl(mu_proposal_window = 0), "single positive number")
   expect_error(batchmixControl(auto_tune = "yes"), "single logical")
   expect_error(batchmixControl(n_burn = -1), "non-negative")
 })
