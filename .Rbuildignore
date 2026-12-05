@@ -6,3 +6,4 @@
 ^figure$
 ^vignettes/figure$
 ^Rplots\.pdf$
+^inst/experiments$
