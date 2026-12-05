@@ -10,7 +10,7 @@ simulatePriorPredictive(
   K_max,
   type = c("MVN", "MVT", "MVN_LKJ", "MVN_MIXED"),
   column_type = NULL,
-  alpha = 1,
+  alpha = NULL,
   concentration = NULL,
   m_scale = NULL,
   rho = 3,
@@ -57,7 +57,8 @@ mirroring the C++ constructor exactly), not any latent-scale transform.}
 see \code{\link{batchSemiSupervisedMixtureModel}}. Required for that type.}
 
 \item{alpha}{Symmetric Dirichlet concentration for the prior cluster
-weights (ignored if \code{concentration} is given). Only used when the
+weights (ignored if \code{concentration} is given); defaults to
+\code{1 / K_max}, as in the fitting functions. Only used when the
 weights are global (\code{batch_weight_prior = "global"}).}
 
 \item{concentration}{K-vector of Dirichlet concentrations for the prior
@@ -153,10 +154,9 @@ exactly the same distribution as every other cell (ignorable
 missingness; censoring only affects what is *recorded*, not the
 underlying generative draw), so simulating them like any other cell is
 the model-consistent replicate. \code{\link{plotPredictiveCheck}}'s
-\code{censor_code} argument instead excludes the real data's censored
-cells from the *comparison*, since a recorded censoring bound is not the
-true value to compare a free replicate draw against - see its
-documentation.
+\code{censor_code} argument then censors the real data and the
+replicates at common limits, so that like is compared with like - see
+its documentation.
 }
 \seealso{
 \code{\link{simulatePosteriorPredictive}},

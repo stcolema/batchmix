@@ -72,7 +72,10 @@ calcAllocProb <- function(mcmc_samples, burn = 0, method = "median") {
   # with only `samples`/`alloc` set is idempotent (a no-op) when `.alloc`
   # has already been relabelled by a caller such as processMCMCChain().
   K_max <- if (!is.null(mcmc_samples$K_max)) mcmc_samples$K_max else ncol(.alloc)
-  .alloc <- relabelChain(list(samples = .samples, alloc = .alloc, K_max = K_max))$alloc
+  .alloc <- relabelChain(
+    list(samples = .samples, alloc = .alloc, K_max = K_max),
+    fixed = mcmc_samples$fixed
+  )$alloc
 
   probs <- NULL
 

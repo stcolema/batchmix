@@ -113,7 +113,7 @@ fitBatchMix <- function(X,
                         K_max = NULL,
                         initial_labels = NULL,
                         fixed = NULL,
-                        alpha = 1,
+                        alpha = NULL,
                         # -- MCMC control --
                         control = batchmixControl(),
                         auto_tune = TRUE,

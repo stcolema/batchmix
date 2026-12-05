@@ -30,7 +30,7 @@ version will not reproduce. The same notice is printed by `library(batchmix)`.
   pooling `alpha`/`concentration` are unused. Surplus components are still
   largely emptied, because the default `pp_mu_prior_sd = 10` is diffuse enough
   to act like a sparse Dirichlet (3 true clusters, `K_max = 8`: about 3.8
-  components occupied, against 4.1 under the old global Dirichlet(1/`K_max`)
+  components occupied, against 4.1 under the global prior with Dirichlet(1/`K_max`)
   and 7.3 under Dirichlet(1)); sharpening it weakens this (4.8 at 2.5, 7.9 at
   1), so pair a sharper prior with a `K_max` near the expected number of
   clusters. This is an empirical result from one setting, not a guarantee
@@ -46,7 +46,7 @@ version will not reproduce. The same notice is printed by `library(batchmix)`.
   `MVN_MIXED` prior on the marginal standard deviations was mis-specified;
   `mu_proposal_window` is now in units of each cluster's spread. See
   `NEWS.md`.
-* **Compare models with `calcBICM()`** (BIC at the best retained draw), not the
+* **Compare models with `calcBICM()`** (Raftery et al.'s 2007 BICM), not the
   per-iteration `BIC` trace, which uses a single posterior draw.
 * **`salso` is no longer a dependency.** Unsupervised point estimates use
   `minVI()` on the posterior similarity matrix, which needs the `N x N` matrix

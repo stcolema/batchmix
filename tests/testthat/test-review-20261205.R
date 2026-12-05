@@ -27,7 +27,7 @@ test_that("predictNewBatch() passes the tuned batch-scale window to C++ unchange
   local_mocked_bindings(predictNewBatchMVN = function(...) {
     captured <<- list(...)
     stop("captured")
-  })
+  }, .package = "batchmix")
 
   expect_error(predictNewBatch(proc, d$X, batch_vec = d$batch_vec, X_new = X_new, n_draws = 2), "captured")
   # final_S_proposal_window is reported on the C++ (internal) scale.
@@ -214,11 +214,93 @@ test_that("continueChain() resumes the tuned covariance window and the weight-pr
   local_mocked_bindings(sampleSemisupervisedMVN = function(...) {
     captured <<- list(...)
     stop("captured")
-  })
+  }, .package = "batchmix")
   expect_error(continueChain(fit, d$X, d$fixed, d$batch_vec, n_iter = 10), "captured")
   # Positional argument 8 is the cov window on the C++ scale.
   expect_equal(captured[[8]], fit$final_cov_proposal_window)
   expect_equal(captured$warm_start$eta_logit, fit$eta_logit[, , 60])
   expect_equal(captured$warm_start$pp_mu, fit$pp_mu[, 60])
   expect_false(captured$auto_tune)
+})
+
+test_that("plotPredictiveCheck() censors the replicates as the data were censored (M6)", {
+  # Data from the replicating model itself, left-censored at -0.5. Dropping
+  # the censored cells from the data alone compares a truncated sample with
+  # untruncated replicates, and the mean check then fails every time.
+  set.seed(3)
+  N <- 500
+  x <- rnorm(N)
+  censor_code <- matrix(as.integer(x < -0.5), N, 1)
+  X <- matrix(pmax(x, -0.5), N, 1)
+  replicates <- lapply(1:200, function(i) list(X = matrix(rnorm(N), N, 1)))
+
+  vals <- batchmix:::.predictiveCheckValues(X, replicates, 1, censor_code)
+  expect_equal(vals$limits, c(-0.5, Inf))
+  expect_true(all(vals$replicates[[1]] >= -0.5))
+  obs_stat <- mean(vals$observed)
+  rep_stats <- vapply(vals$replicates, mean, numeric(1))
+  p_value <- mean(rep_stats >= obs_stat)
+  expect_gt(p_value, 0.025)
+  expect_lt(p_value, 0.975)
+  # The old comparison.
+  expect_equal(mean(rep_stats >= mean(x[x >= -0.5])), 0)
+
+  p <- plotPredictiveCheck(X, replicates, style = "statistic", column = 1, censor_code = censor_code)
+  expect_s3_class(p, "ggplot")
+  expect_match(p$labels$subtitle, paste0("= ", signif(p_value, 3), "$"))
+
+  # Bounds that vary within the column: both sides are censored at the
+  # largest left bound, which is exact for every censored cell.
+  X2 <- X
+  X2[censor_code[, 1] == 1, 1] <- -0.5 - c(0, runif(sum(censor_code) - 1))
+  vals2 <- batchmix:::.predictiveCheckValues(X2, replicates, 1, censor_code)
+  expect_equal(vals2$observed, vals$observed)
+
+  # Missing cells are dropped from both sides.
+  X3 <- X
+  X3[1:10, 1] <- NA
+  vals3 <- batchmix:::.predictiveCheckValues(X3, replicates, 1, censor_code)
+  expect_length(vals3$observed, N - 10)
+  expect_length(vals3$replicates[[1]], N - 10)
+})
+
+test_that("relabelChain() never moves a component that holds a labelled item (M7)", {
+  # Item 1 is labelled in component 0. In the first draw the unlabelled
+  # items 2-6 sit in component 1 and 7-10 in component 0, the reverse of the
+  # reference (last draw), so the overlap favours swapping the components.
+  ref <- c(0, 0, 0, 0, 0, 0, 1, 1, 1, 1)
+  draw <- c(0, 1, 1, 1, 1, 1, 0, 0, 0, 0)
+  chain <- list(samples = rbind(draw, ref), K_max = 2, fixed = c(1, rep(0, 9)))
+
+  out <- relabelChain(chain)
+  expect_true(all(out$samples[, 1] == 0))
+  expect_equal(out$samples[1, ], draw, ignore_attr = TRUE)
+  # Without the anchor the assignment swaps the labelled class.
+  expect_equal(unname(relabelChain(chain, fixed = NULL)$samples[1, 1]), 1)
+
+  # Unanchored components are still relabelled.
+  ref3 <- c(0, 1, 1, 1, 2, 2, 2)
+  draw3 <- c(0, 2, 2, 2, 1, 1, 1)
+  out3 <- relabelChain(list(samples = rbind(draw3, ref3), K_max = 3, fixed = c(1, rep(0, 6))))
+  expect_equal(out3$samples[1, ], ref3, ignore_attr = TRUE)
+
+  # Fits record which labels were known.
+  set.seed(4)
+  X <- matrix(rnorm(40), 20, 2)
+  fit <- batchSemiSupervisedMixtureModel(
+    X, n_iter = 10, thin = 5, initial_labels = rep(0:1, 10), fixed = rep(c(1, 0), 10),
+    batch_vec = rep(1:2, each = 10), type = "MVN", K_max = 2, verbose = FALSE
+  )
+  expect_equal(fit$fixed, rep(c(1L, 0L), 10))
+})
+
+test_that("runBatchMix() and simulatePriorPredictive() default to a Dirichlet(1 / K_max) prior", {
+  expect_null(formals(runBatchMix)$alpha)
+  expect_null(formals(fitBatchMix)$alpha)
+  expect_null(formals(simulatePriorPredictive)$alpha)
+  set.seed(5)
+  X <- matrix(rnorm(60), 30, 2)
+  fit <- runBatchMix(X, n_iter = 10, thin = 5, batch_vec = rep(1, 30), type = "MVN",
+    K_max = 5, verbose = FALSE)
+  expect_equal(fit$alpha, 1 / 5)
 })

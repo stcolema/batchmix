@@ -608,6 +608,9 @@ batchSemiSupervisedMixtureModel <- function(X,
     mcmc_output$censor_code <- censor_code
   }
 
+  # Which labels were known: relabelChain() holds their components in place.
+  mcmc_output$fixed <- as.integer(fixed)
+
   # Indicate if the model was semi-supervised or unsupervised
   mcmc_output$Semisupervised <- TRUE
 

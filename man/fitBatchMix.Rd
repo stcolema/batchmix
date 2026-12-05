@@ -14,7 +14,7 @@ fitBatchMix(
   K_max = NULL,
   initial_labels = NULL,
   fixed = NULL,
-  alpha = 1,
+  alpha = NULL,
   control = batchmixControl(),
   auto_tune = TRUE,
   n_burn = NULL,
@@ -90,12 +90,25 @@ draw from the stick-breaking prior otherwise - see
 defaults to a vector of 0 meaning the model is run unsupervised.}
 
 \item{alpha}{The (symmetric) concentration parameter for the component
-weights \code{w} in the model, used as \code{rep(alpha, K_max)} to build
-\code{concentration}; only used if \code{concentration} (only available on
-\code{\link{batchSemiSupervisedMixtureModel}} directly) is not given. Also
-passed to \code{\link{generateInitialLabels}}'s stick-breaking prior
-\emph{only} to draw a starting clustering when \code{initial_labels} is
-not supplied - a different (GEM/Dirichlet-process) prior to the one above,
+weights \code{w} under \code{batch_weight_prior = "global"}, used as
+\code{rep(alpha, K_max)}; unused under partial pooling or the GP prior.
+Defaults to \code{1 / K_max}, so that surplus components are emptied:
+this is the finite approximation to a Dirichlet process with
+concentration 1 (Ishwaran & Zarepour, 2002) and the prior mean of the
+concentration that Malsiner-Walli, Fruhwirth-Schnatter & Grun (2016)
+recommend for sparse finite mixtures. Rousseau & Mengersen (2011) show
+that surplus components are emptied asymptotically when the
+concentration is below half the dimension of a component's parameters,
+which \code{alpha = 1} meets for \code{P > 1}, but Malsiner-Walli et al. found much
+smaller values necessary in finite samples. Under \code{alpha = 1} with
+3 true clusters and \code{K_max = 8}, about 7.3 components stayed
+occupied, against 4.1 under \code{1 / K_max} (see
+\code{inst/experiments/overfitted_weight_priors.R} in the package's
+GitHub repository). Also passed to \code{\link{generateInitialLabels}}'s
+stick-breaking prior, when given, \emph{only} to draw a starting
+clustering when \code{initial_labels} is not supplied (a concentration of
+1 is used there when \code{alpha} is \code{NULL}) - a different
+(GEM/Dirichlet-process) prior to the one above,
 but since it only chooses where the chain starts and not the model being
 fit, this does not bias the posterior; see
 \code{\link{generateInitialLabels}}.}

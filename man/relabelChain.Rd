@@ -4,7 +4,11 @@
 \alias{relabelChain}
 \title{Relabel an MCMC chain to correct for label switching}
 \usage{
-relabelChain(mcmc_output, K_max = mcmc_output[["K_max"]])
+relabelChain(
+  mcmc_output,
+  K_max = mcmc_output[["K_max"]],
+  fixed = mcmc_output[["fixed"]]
+)
 }
 \arguments{
 \item{mcmc_output}{Output from \code{\link{batchSemiSupervisedMixtureModel}}
@@ -14,6 +18,10 @@ array's third (iteration) dimension is relabelled in place, so a burn-in
 should ordinarily be applied first (see \code{\link{processMCMCChain}}).}
 
 \item{K_max}{The number of components; defaults to \code{mcmc_output$K_max}.}
+
+\item{fixed}{The 0/1 vector marking items with known labels; defaults to
+\code{mcmc_output$fixed}, which fits from this version on record. With
+\code{NULL} (fits from earlier versions) no component is held in place.}
 }
 \value{
 \code{mcmc_output} with \code{samples} and every present
@@ -51,11 +59,12 @@ for each iteration, the permutation of component labels that maximises
 agreement with the reference is found by solving a linear sum assignment
 problem (Hungarian algorithm, \code{\link[clue]{solve_LSAP}}) on the K x K
 overlap/contingency table between that iteration's labels and the
-reference's. Any component permanently anchored by at least one
-semi-supervised (\code{fixed}) item is, by construction, never actually
-moved by this (that item's label never changes sweep to sweep, so its
-component trivially has near-total overlap with itself in the
-reference) - only components with no fixed anchor (fully unsupervised
-fits, or "extra" components beyond the labelled classes) can be, and are,
-genuinely relabelled.
+reference's. A component that holds at least one semi-supervised
+(\code{fixed}) item is identified by that item's known label, so it is
+held in place: the assignment is solved over the remaining components
+only. Without that constraint the overlap of unlabelled items could
+outweigh the labelled ones and swap a labelled class with another
+component. Only components with no labelled item (all components of an
+unsupervised fit, or the components beyond the labelled classes) are
+relabelled.
 }

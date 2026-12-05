@@ -97,9 +97,10 @@ lists the same items. In brief:
   `mu_proposal_window` is now in units of each cluster's spread, and the
   `MVN_LKJ`/`MVN_MIXED` prior on the marginal standard deviations was
   mis-specified (see `NEWS.md`).
-- **Model comparison** should use `calcBICM()` (the BIC at the best retained
-  draw), not the per-iteration `BIC` trace, which uses a single posterior
-  draw.
+- **Model comparison** should use `calcBICM()` (Raftery et al.'s 2007 BICM,
+  estimated from the mean and variance of the retained log-likelihoods), not
+  the per-iteration `BIC` trace, which uses a single posterior draw. Earlier
+  versions of `calcBICM()` returned the BIC at the best retained draw.
 - **Diagnostics follow `posterior` and Stan.** `rankNormalizedRhat()` (and so
   `assessConvergence()` and the report printed by `fitBatchMix()`) had four
   departures from the published estimators, in the rank normalisation, the tail
@@ -427,8 +428,11 @@ The per-iteration `BIC` used above to rank chains plugs the log-likelihood
 at a single posterior draw into the BIC formula, so it is a trace, not a
 model-selection value: a posterior draw sits below the maximum-likelihood
 fit, which over-penalises complexity, and it is noisy. To compare models
-(e.g. different `K_max`, `type`, or weight prior) use `calcBICM()`, the BIC
-at the best retained draw (Raftery et al., 2007); `summary()` and
+(e.g. different `K_max`, `type`, or weight prior) use `calcBICM()`, the BICM
+of Raftery et al. (2007): $2\hat\ell_{\max} - \hat d \log N$, where
+$\hat\ell_{\max} = \bar\ell + s^2_\ell$ and $\hat d = 2 s^2_\ell$ come from the
+mean and variance of the retained log-likelihoods, so the number of
+parameters is estimated rather than counted; `summary()` and
 `assessConvergence()` report it too. With missing, censored or binary data
 its likelihood includes the imputed/latent values, so do not compare it
 across models that differ in that respect (`?calcBICM`).
@@ -670,9 +674,9 @@ convergence without `posterior` installed.
 
 Two tools, for different questions.
 
-`calcBICM()` is the BIC at the best retained draw (Step 5). It is a rough
+`calcBICM()` is Raftery et al.'s (2007) BICM (Step 5). It is a rough
 model-selection value, comparable only between models with the same likelihood
-structure.
+structure; its asymptotic justification is weak for mixtures.
 
 `pointwiseLogLik()` gives the log-likelihood of each item at each retained
 draw, with the item's allocation summed out, which is what `loo::loo()` and

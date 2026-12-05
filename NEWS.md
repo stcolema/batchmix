@@ -8,7 +8,7 @@
 
 ## Fixes from a second adversarial review: prediction and continuation
 
-See `inst/experiments/adversarial_review_20261205_1540.md` (H1-H3, M1, M2, M4, M5).
+See `inst/experiments/adversarial_review_20261205_1540.md` (H1-H3, M1, M2, M4-M8).
 Regression tests are in `tests/testthat/test-review-20261205.R`.
 
 * **`continueChain()` and `continueChains()` could continue a different model, or
@@ -45,6 +45,37 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
 * **`predictNewBatch()` drew the new batch's scale above 1 on `MVN_MIXED` binary
   columns**, where the model fixes it at 1. `column_type` and `censor_code` are now taken
   from the fit when not supplied.
+
+* **`calcBICM()` now computes the BICM of Raftery et al. (2007).** It returned the BIC
+  at the best retained draw, attributed to that paper, but their BICM is
+  `2 * l_max - d * log(N)` with `l_max` and `d` estimated from the mean and variance of
+  the retained log-likelihoods (`l_max = mean + var`, `d = 2 * var`; their eq. 18). They
+  warn that the largest sampled log-likelihood can fall well short of `l_max`. The
+  log-likelihood is now the label-marginalised `observed_likelihood` trace rather than
+  the complete-data likelihood inside `BIC`, and the effective number of parameters is
+  estimated rather than counted. The value is returned with attributes `l_max` and
+  `d_eff`. Values differ from earlier versions; re-run any model comparison.
+* **`plotPredictiveCheck(censor_code = )` compared a truncated sample with untruncated
+  replicates.** Censored cells were dropped from the data but not from the replicates;
+  with data simulated from the replicating model and left-censored at -0.5, the mean
+  check gave a p-value of 0. Both sides are now censored at common limits (the largest
+  left bound and smallest right bound in the column), which is exact for every censored
+  cell, and missing cells are dropped from both.
+* **`relabelChain()` could swap a labelled class with another component**, although its
+  documentation said such components were never moved: the assignment ran over all
+  components, and the overlap of unlabelled items could outweigh the labelled ones.
+  Fits now record `fixed`, and components holding a labelled item are held in place;
+  the assignment is solved over the others. `processMCMCChain()` and `calcAllocProb()`
+  use this. Fits from earlier versions have no `fixed`, so for them nothing changes.
+* **`runBatchMix()`, `fitBatchMix()` and `simulatePriorPredictive()` now default to
+  `alpha = 1 / K_max`**, as `batchSemiSupervisedMixtureModel()` already did. Their
+  default was `alpha = 1`, which reached the sampler; it matters under
+  `batch_weight_prior = "global"`, including every single-batch fit. With 3 true
+  clusters and `K_max = 8` about 7.3 components stayed occupied under `alpha = 1`
+  against 4.1 under `1 / K_max`. `1 / K_max` is the finite approximation to a Dirichlet
+  process with concentration 1 (Ishwaran & Zarepour, 2002) and the prior mean that
+  Malsiner-Walli, Fruhwirth-Schnatter & Grun (2016) use for sparse finite mixtures; see
+  `?runBatchMix`. Single-batch fits that relied on the old default will differ.
 
 ## Fixes from an adversarial review of the samplers and priors
 
@@ -89,8 +120,8 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   prior is diffuse (`pp_mu_prior_sd = 10` on the logit scale: pairwise logit
   differences have standard deviation about 14, that of a Dirichlet with
   concentration about 0.1): with 3 true clusters and `K_max = 8`, about 3.8
-  components stayed occupied, against 4.1 under the old global
-  Dirichlet(1/`K_max`) default and 7.3 under Dirichlet(1). Sharpening
+  components stayed occupied, against 4.1 under the global prior with
+  Dirichlet(1/`K_max`) and 7.3 under Dirichlet(1). Sharpening
   `pp_mu_prior_sd` to 2.5 gave 4.8 and to 1 gave 7.9 (see
   `inst/experiments/overfitted_weight_priors.R`). This is empirical, not a
   theorem, and from one setting. (ii) The same diffuseness makes weights
@@ -575,8 +606,8 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   `assessConvergence()` (`chain_bicm`).** The stored per-iteration `BIC`
   plugs the log-likelihood at a single posterior draw into the BIC formula;
   a draw sits below the maximum-likelihood fit, so this over-penalises
-  complexity and is noisy. BICM (Raftery et al., 2007) uses the best
-  post-burn-in draw instead. The per-iteration `BIC` is kept as a trace, and
+  complexity and is noisy. BICM (Raftery et al., 2007) used the best
+  post-burn-in draw instead (corrected later: see the second review above). The per-iteration `BIC` is kept as a trace, and
   chain selection is unchanged. BICM shares the missing-data caveat
   documented at `?calcBICM`: the working (imputed/latent) likelihood is not
   the observed-data likelihood.

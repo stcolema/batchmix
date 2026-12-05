@@ -152,9 +152,15 @@ prior (and of the interaction term, if used). The per-iteration $\mathrm{BIC}_t$
 log-likelihood at a *single posterior draw*, which lies below the maximum
 by about half the number of free parameters in a regular model, so it
 over-penalises complexity and is noisy; it is kept as a trace. For
-comparing models use BICM, $\max_t \mathrm{BIC}_t$ over the retained
-draws (Raftery, Newton, Satagopan & Krivitsky, 2007), returned by
-`calcBICM()`; higher is better in this package's convention.
+comparing models use BICM (Raftery, Newton, Satagopan & Krivitsky, 2007,
+eq. 18), returned by `calcBICM()`:
+$\mathrm{BICM} = 2\hat\ell_{\max} - \hat d \log N$ with
+$\hat\ell_{\max} = \bar\ell + s^2_\ell$ and $\hat d = 2s^2_\ell$, where
+$\bar\ell$ and $s^2_\ell$ are the mean and variance of the retained
+log-likelihoods. It rests on $\ell_{\max} - \ell_t$ being approximately
+Gamma$(d/2, 1)$ a posteriori, so $\hat d$ is an effective number of
+parameters estimated from the draws, not a count. Higher is better in this
+package's convention.
 
 ```{r libs, message=FALSE}
 library(batchmix)
@@ -197,9 +203,9 @@ ggplot(data.frame(X1 = X[, 1], X2 = X[, 2], group = factor(true_labels), batch =
 
 Fit at a range of candidate $K$ (two chains each, enough to sanity-check
 agreement across this scan; see Part B below for the fuller multi-chain
-diagnostic treatment at the chosen $K$) and compare BICM, the BIC at each
-chain's best post-burn-in draw, taking the better of the two chains for each
-$K$:
+diagnostic treatment at the chosen $K$) and compare BICM, taking the
+better of the two chains for each $K$ (a chain stuck in a poorer mode would
+otherwise drag the comparison down):
 
 ```{r bicA}
 n_iter <- 1200

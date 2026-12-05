@@ -31,16 +31,25 @@
 #' proportion of 1s) rather than \code{"density"}, which assumes a
 #' continuous column - see the "binary column" warning below.
 #' @param column Which column of X to check (used by both styles).
-#' @param censor_code Optional N x P matrix, non-zero where \code{X} was
-#' censored (see \code{\link{batchSemiSupervisedMixtureModel}}). When
-#' supplied, censored cells in \code{column} are excluded from the
-#' *observed* side of the comparison: \code{X}'s recorded value there is a
-#' censoring bound, not the true value, so it is not a fair comparison
-#' target for a replicate's freely-simulated draw (every replicate is fully
-#' observed - see \code{\link{simulatePriorPredictive}}/
-#' \code{\link{simulatePosteriorPredictive}}). \code{NA} entries in
-#' \code{X} (ordinary missingness) are always excluded from the observed
-#' side this way too, \code{censor_code} or not.
+#' @param censor_code Optional N x P matrix coded as in
+#' \code{\link{runBatchMix}}: 0 = not censored, 1 = left-censored, 2 =
+#' right-censored, the recorded \code{X} value being the bound. Replicates
+#' are fully observed (see \code{\link{simulatePriorPredictive}}), so the
+#' two sides are first put on the same footing by censoring both at common
+#' limits: \eqn{L} is the largest left-censoring bound in \code{column} and
+#' \eqn{U} the smallest right-censoring bound, and every value, observed or
+#' replicated, is replaced by \eqn{\min(\max(x, L), U)}. This is exact
+#' for an observed censored cell, whose true value lies beyond its own bound
+#' and so beyond the common limit; it discards information only when the
+#' bounds vary within the column. \code{style = "statistic"} applies
+#' \code{statistic} to these values; \code{style = "density"} drops the
+#' values at \eqn{L} or \eqn{U} on both sides and compares the densities
+#' between the limits. Removing censored cells from the observed side only
+#' would compare a truncated sample with an untruncated one.
+#'
+#' \code{NA} entries of \code{X} (ordinary missingness) are dropped from
+#' both sides: from a replicate too, when it has the same number of rows as
+#' \code{X}.
 #' @param statistic Only used if \code{style = "statistic"}: a function
 #' taking a numeric vector and returning a single number (e.g. \code{mean},
 #' \code{stats::sd}, or a closure over a batch-specific subset - see
@@ -73,14 +82,10 @@ plotPredictiveCheck <- function(X,
                                 max_replicates = 50) {
   style <- match.arg(style)
 
-  # The observed side of the comparison: X's own NAs (ordinary missingness)
-  # are always excluded; censor_code additionally excludes cells whose
-  # recorded value is only a censoring bound, not the true value - see the
-  # censor_code documentation above.
-  obs_values <- X[, column]
-  if (!is.null(censor_code)) {
-    obs_values[censor_code[, column] != 0] <- NA_real_
-  }
+  vals <- .predictiveCheckValues(X, replicates, column, censor_code)
+  obs_values <- vals$observed
+  rep_values <- vals$replicates
+  limits <- vals$limits
 
   is_binary_like <- all(obs_values %in% c(0, 1, NA))
   if (style == "density" && is_binary_like) {
@@ -92,11 +97,12 @@ plotPredictiveCheck <- function(X,
   }
 
   if (style == "density") {
-    replicates <- replicates[seq_len(min(length(replicates), max_replicates))]
+    rep_values <- rep_values[seq_len(min(length(rep_values), max_replicates))]
+    inside <- function(v) v[!is.na(v) & v > limits[1] & v < limits[2]]
 
-    obs_df <- data.frame(value = obs_values)
-    rep_df <- do.call(rbind, lapply(seq_along(replicates), function(i) {
-      data.frame(value = replicates[[i]]$X[, column], draw = i)
+    obs_df <- data.frame(value = inside(obs_values))
+    rep_df <- do.call(rbind, lapply(seq_along(rep_values), function(i) {
+      data.frame(value = inside(rep_values[[i]]), draw = i)
     }))
 
     p <- ggplot2::ggplot() +
@@ -111,7 +117,7 @@ plotPredictiveCheck <- function(X,
       ) +
       ggplot2::labs(
         title = paste0("Predictive check: column ", column),
-        subtitle = paste0(length(replicates), " replicates (blue) vs. observed (black)"),
+        subtitle = paste0(length(rep_values), " replicates (blue) vs. observed (black)"),
         x = paste0("Column ", column), y = "Density"
       ) +
       ggplot2::theme_minimal()
@@ -120,10 +126,7 @@ plotPredictiveCheck <- function(X,
   }
 
   obs_stat <- statistic(obs_values[!is.na(obs_values)])
-  rep_stats <- vapply(replicates, function(r) {
-    rep_col <- r$X[, column]
-    statistic(rep_col[!is.na(rep_col)])
-  }, numeric(1))
+  rep_stats <- vapply(rep_values, function(v) statistic(v[!is.na(v)]), numeric(1))
 
   p_value <- mean(rep_stats >= obs_stat)
 
@@ -140,4 +143,42 @@ plotPredictiveCheck <- function(X,
       x = statistic_name, y = "Count across replicates"
     ) +
     ggplot2::theme_minimal()
+}
+
+# The values plotPredictiveCheck() compares: the observed column and each
+# replicate's column, with X's missing cells dropped from both and both
+# censored at common limits (see the censor_code documentation).
+.predictiveCheckValues <- function(X, replicates, column, censor_code = NULL) {
+  x <- X[, column]
+  missing_cells <- is.na(x)
+  lower <- -Inf
+  upper <- Inf
+  if (!is.null(censor_code)) {
+    if (!all(dim(censor_code) == dim(X))) {
+      stop("censor_code must have the same dimensions as X.")
+    }
+    code <- censor_code[, column]
+    if (any(!code %in% c(0, 1, 2) & !is.na(code))) {
+      stop("censor_code must be 0 (not censored), 1 (left) or 2 (right).")
+    }
+    left <- which(code == 1 & !missing_cells)
+    right <- which(code == 2 & !missing_cells)
+    if (length(left) > 0) lower <- max(x[left])
+    if (length(right) > 0) upper <- min(x[right])
+    if (lower >= upper) {
+      stop(
+        "In column ", column, " the largest left-censoring bound is not below ",
+        "the smallest right-censoring bound, so no common censoring limits exist."
+      )
+    }
+  }
+  coarsen <- function(v) pmin(pmax(v, lower), upper)
+
+  observed <- coarsen(x[!missing_cells])
+  rep_values <- lapply(replicates, function(r) {
+    v <- r$X[, column]
+    if (length(v) == length(x)) v <- v[!missing_cells]
+    coarsen(v)
+  })
+  list(observed = observed, replicates = rep_values, limits = c(lower, upper))
 }

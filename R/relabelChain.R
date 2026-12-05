@@ -27,19 +27,23 @@
 #' agreement with the reference is found by solving a linear sum assignment
 #' problem (Hungarian algorithm, \code{\link[clue]{solve_LSAP}}) on the K x K
 #' overlap/contingency table between that iteration's labels and the
-#' reference's. Any component permanently anchored by at least one
-#' semi-supervised (\code{fixed}) item is, by construction, never actually
-#' moved by this (that item's label never changes sweep to sweep, so its
-#' component trivially has near-total overlap with itself in the
-#' reference) - only components with no fixed anchor (fully unsupervised
-#' fits, or "extra" components beyond the labelled classes) can be, and are,
-#' genuinely relabelled.
+#' reference's. A component that holds at least one semi-supervised
+#' (\code{fixed}) item is identified by that item's known label, so it is
+#' held in place: the assignment is solved over the remaining components
+#' only. Without that constraint the overlap of unlabelled items could
+#' outweigh the labelled ones and swap a labelled class with another
+#' component. Only components with no labelled item (all components of an
+#' unsupervised fit, or the components beyond the labelled classes) are
+#' relabelled.
 #' @param mcmc_output Output from \code{\link{batchSemiSupervisedMixtureModel}}
 #' (or an entry of the list from \code{\link{runMCMCChains}}/
 #' \code{\link{fitBatchMix}}), already burn-in trimmed if desired - every
 #' array's third (iteration) dimension is relabelled in place, so a burn-in
 #' should ordinarily be applied first (see \code{\link{processMCMCChain}}).
 #' @param K_max The number of components; defaults to \code{mcmc_output$K_max}.
+#' @param fixed The 0/1 vector marking items with known labels; defaults to
+#' \code{mcmc_output$fixed}, which fits from this version on record. With
+#' \code{NULL} (fits from earlier versions) no component is held in place.
 #' @return \code{mcmc_output} with \code{samples} and every present
 #' cluster-indexed array (\code{means}, \code{covariance}, \code{mean_sum},
 #' \code{cov_comb}, \code{weights}, \code{t_df}, \code{gamma}, \code{w_batch},
@@ -47,7 +51,8 @@
 #' labelling. Fields that are absent (e.g. \code{t_df} for a non-MVT fit) are
 #' left untouched.
 #' @export
-relabelChain <- function(mcmc_output, K_max = mcmc_output[["K_max"]]) {
+relabelChain <- function(mcmc_output, K_max = mcmc_output[["K_max"]],
+                         fixed = mcmc_output[["fixed"]]) {
   # [[ ]], not $, throughout this function: mcmc_output can have dozens of
   # similarly-prefixed fields (e.g. `t_df_proposal_window`), and `$`'s
   # partial matching silently returns one of those instead of NULL when
@@ -98,9 +103,12 @@ relabelChain <- function(mcmc_output, K_max = mcmc_output[["K_max"]]) {
 
   z_ref <- samples[n_saved, ]
   identity_perm <- seq_len(K_max)
+  # A labelled item never changes label, so its component in the reference
+  # is its component in every draw.
+  anchored <- if (is.null(fixed)) integer(0) else sort(unique(z_ref[fixed == 1]))
 
   for (t in seq_len(n_saved)) {
-    perm <- .hungarianComponentPermutation(samples[t, ], z_ref, K_max)
+    perm <- .hungarianComponentPermutation(samples[t, ], z_ref, K_max, anchored)
 
     # Already aligned (e.g. the reference iteration itself, or a component
     # arrangement that already agrees with it) - nothing to permute.
@@ -192,16 +200,23 @@ relabelChain <- function(mcmc_output, K_max = mcmc_output[["K_max"]]) {
 # Equivalence Classes Representatives (Papastamoulis & Iliopoulos, 2010):
 # find the permutation of z's component labels that maximises agreement
 # with z_ref, via the Hungarian algorithm on the K x K overlap table.
-# Returns perm such that perm[k] is the reference component matched to z's
-# component k.
-.hungarianComponentPermutation <- function(z, z_ref, K_max) {
-  overlap <- matrix(0L, K_max, K_max)
-  for (k in seq_len(K_max)) {
-    idx_k <- which(z == k)
+# Components in `anchored` (1-indexed) map to themselves and the assignment
+# is solved over the rest. Returns perm such that perm[k] is the reference
+# component matched to z's component k.
+.hungarianComponentPermutation <- function(z, z_ref, K_max, anchored = integer(0)) {
+  perm <- seq_len(K_max)
+  free <- setdiff(perm, anchored)
+  if (length(free) < 2) {
+    return(perm)
+  }
+  overlap <- matrix(0L, length(free), length(free))
+  for (i in seq_along(free)) {
+    idx_k <- which(z == free[i])
     if (length(idx_k) == 0) {
       next
     }
-    overlap[k, ] <- tabulate(z_ref[idx_k], nbins = K_max)
+    overlap[i, ] <- tabulate(z_ref[idx_k], nbins = K_max)[free]
   }
-  as.integer(clue::solve_LSAP(overlap, maximum = TRUE))
+  perm[free] <- free[as.integer(clue::solve_LSAP(overlap, maximum = TRUE))]
+  perm
 }

@@ -73,24 +73,51 @@ test_that("assessConvergence + getBestChain integrate with fitBatchMix", {
   expect_false(is.null(attr(extended, "best_chain")))
 })
 
-test_that("calcBICM() is the maximum post-burn-in per-draw BIC and assessConvergence() reports it", {
-  chain <- list(n_iter = 100, thin = 10, BIC = c(-50, -40, -30, -20, -10, -35, -45, -25, -60, -55))
-  # burn = 50 drops the first 5 saved draws (iterations 10..50).
-  expect_equal(calcBICM(chain, burn = 50), max(c(-35, -45, -25, -60, -55)))
-  # The best draw overall lies in the burn-in and must be excluded.
-  expect_lt(calcBICM(chain, burn = 50), max(chain$BIC))
+test_that("calcBICM() is Raftery et al.'s BICM over the post-burn-in draws (M8)", {
+  ll <- c(-50, -40, -30, -20, -10, -35, -45, -25, -60, -55)
+  chain <- list(n_iter = 100, thin = 10, N = 50, observed_likelihood = ll)
+  kept <- ll[6:10] # burn = 50 drops the first 5 saved draws (iterations 10..50)
+  s2 <- var(kept)
+  expected <- 2 * (mean(kept) + s2) - 2 * s2 * log(50)
+  bicm <- calcBICM(chain, burn = 50)
+  expect_equal(as.numeric(bicm), expected)
+  expect_equal(attr(bicm, "l_max"), mean(kept) + s2)
+  expect_equal(attr(bicm, "d_eff"), 2 * s2)
   # Default burn-in is half the chain.
-  expect_equal(calcBICM(chain), calcBICM(chain, burn = 50))
+  expect_equal(calcBICM(chain), bicm)
   # A chain trimmed by processMCMCChain() has already had its burn-in applied.
   trimmed <- chain
-  trimmed$BIC <- chain$BIC[6:10]
-  expect_equal(calcBICM(trimmed), max(trimmed$BIC))
-  # The maximum can never be below the mean.
-  expect_gte(calcBICM(chain), mean(chain$BIC[6:10]))
+  trimmed$observed_likelihood <- kept
+  expect_equal(calcBICM(trimmed), bicm)
+  expect_error(calcBICM(list(n_iter = 10, thin = 1, observed_likelihood = 1:10)), "N")
 
-  chains <- list(chain, modifyList(chain, list(BIC = chain$BIC - 5)))
+  chains <- list(
+    modifyList(chain, list(BIC = ll)),
+    modifyList(chain, list(BIC = ll - 5, observed_likelihood = ll - 5))
+  )
   conv <- suppressWarnings(assessConvergence(chains, burn = 50, statistic = "BIC"))
-  expect_equal(conv$chain_bicm, c(calcBICM(chains[[1]], 50), calcBICM(chains[[2]], 50)))
+  expect_equal(conv$chain_bicm, c(
+    as.numeric(calcBICM(chains[[1]], 50)), as.numeric(calcBICM(chains[[2]], 50))
+  ))
+})
+
+test_that("calcBICM() recovers the number of parameters and the maximum in a regular model", {
+  # Normal mean in d dimensions, unit variance, flat prior: the posterior of
+  # mu is N(xbar, I/n) and l_max - l(mu) = n |mu - xbar|^2 / 2 is exactly
+  # Gamma(d/2, 1), the approximation behind Raftery et al.'s estimators.
+  set.seed(7)
+  d <- 3
+  n <- 200
+  x <- matrix(rnorm(n * d, 1), n, d)
+  xbar <- colMeans(x)
+  loglik <- function(mu) sum(dnorm(x, matrix(mu, n, d, byrow = TRUE), log = TRUE))
+  draws <- matrix(rnorm(4000 * d, xbar, 1 / sqrt(n)), ncol = d, byrow = TRUE)
+  ll <- apply(draws, 1, loglik)
+  bicm <- calcBICM(list(N = n, observed_likelihood = ll), burn = 0)
+  expect_equal(attr(bicm, "d_eff"), d, tolerance = 0.1)
+  expect_equal(attr(bicm, "l_max"), loglik(xbar), tolerance = 0.1 / abs(loglik(xbar)))
+  # The largest sampled log-likelihood sits below the maximum.
+  expect_lt(max(ll), loglik(xbar))
 })
 
 test_that("rankNormalizedRhat agrees with the posterior package", {

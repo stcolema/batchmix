@@ -63,7 +63,7 @@ Chib, 1993) after the same latent Gaussian draw - see
 \code{\link{simulatePriorPredictive}}'s documentation for the same device
 and why missing/censored cells are not specially handled here (every
 replicate is fully observed; \code{\link{plotPredictiveCheck}}'s
-\code{censor_code} argument handles the comparison side instead).
+\code{censor_code} argument censors both sides at common limits).
 }
 \seealso{
 \code{\link{simulatePriorPredictive}},
