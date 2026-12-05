@@ -133,6 +133,12 @@ Rcpp::List predictNewBatchMVNMixed(
     my_sampler.m.col(predict_batch) = shift_new_init.col(t);
     my_sampler.S.cols(0, B - 1) = batch_scale_draws.slice(t);
     my_sampler.S.col(predict_batch) = scale_new_init.col(t);
+    // Binary (probit) columns have S fixed at 1 for identifiability (see
+    // mvnSamplerMixed::sampleSPrior()), and batchScaleMetropolis() never
+    // moves them, so pin the new batch's entries whatever the initial value.
+    for (uword p = 0; p < P; p++) {
+      if (column_type(p) == 1) my_sampler.S(p, predict_batch) = 1.0;
+    }
 
     my_sampler.lambda_2 = sample_m_scale ? lambda_2_draws(t) : m_scale;
     my_sampler.batch_shift_prior_precision = 1.0 / (my_sampler.delta_2 * my_sampler.lambda_2);

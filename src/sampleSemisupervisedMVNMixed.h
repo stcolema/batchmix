@@ -59,6 +59,15 @@
 //' used if ``sample_s_scale`` is true.
 //' @param s_scale_proposal_window Proposal window for the concentration's
 //' Metropolis-Hastings update; only used if ``sample_s_scale`` is true.
+//' @param initial_mu,initial_cov,initial_m,initial_S Initial values of the
+//' class means (P x K), class covariances (P x P x K), batch shifts and batch
+//' scales (P x B); used only where the matching ``*_initialised`` flag is
+//' true. Binary columns keep sigma = 1 and S = 1 whatever is supplied.
+//' @param mu_initialised,cov_initialised,m_initialised,S_initialised Flags
+//' for which initial values were supplied.
+//' @param warm_start A named list of sampler state to resume from (see
+//' continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
+//' tau2_interaction and lambda_2. An empty list starts from the defaults.
 //' @return A named list of MCMC samples and diagnostics.
 // [[Rcpp::export]]
 Rcpp::List sampleSemisupervisedMVNMixed(
@@ -103,7 +112,16 @@ Rcpp::List sampleSemisupervisedMVNMixed(
     bool sample_s_scale,
     double a_s,
     double b_s,
-    double s_scale_proposal_window
+    double s_scale_proposal_window,
+    arma::mat initial_mu,
+    arma::cube initial_cov,
+    arma::mat initial_m,
+    arma::mat initial_S,
+    bool mu_initialised,
+    bool cov_initialised,
+    bool m_initialised,
+    bool S_initialised,
+    Rcpp::List warm_start
 );
 
 #endif /* SAMPLESEMISUPERVISEDMVNMIXED_H */

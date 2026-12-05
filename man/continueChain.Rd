@@ -42,6 +42,12 @@ parameters, model fit measures and some details on the model call.
 }
 \description{
 Continues sampling from a previous position for a given chain.
+The chain resumes from its last saved draw: labels, class and batch
+parameters, the batch-weight logits and their hyperparameters, the
+interaction term, \code{lambda_2} and \code{rho}. The model settings
+(including \code{eta} and, for \code{"MVN_MIXED"}, \code{column_type} and
+\code{censor_code}) are taken from the fit. Proposal windows stay at the
+values the first run tuned them to, and are not adapted further.
 }
 \examples{
 

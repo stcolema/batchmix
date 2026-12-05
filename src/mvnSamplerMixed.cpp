@@ -206,6 +206,21 @@ void mvnSamplerMixed::sampleCovPrior() {
   }
 };
 
+// Binary (probit) columns have unit latent variance (sigma = 1), as in
+// sampleCovPrior().
+void mvnSamplerMixed::decomposeCovariance() {
+  mvnSamplerSeparationStrategy::decomposeCovariance();
+  for(uword k = 0; k < K; k++) {
+    for(uword p = 0; p < P; p++) {
+      if(column_type(p) == 1) {
+        sigma(p, k) = 1.0;
+      }
+    }
+    Sigma_mat.slice(k).diag() = sigma.col(k);
+    cov.slice(k) = Sigma_mat.slice(k) * R.slice(k) * Sigma_mat.slice(k);
+  }
+};
+
 // Fixes S_{b,p} = 1 for binary columns.
 void mvnSamplerMixed::sampleSPrior() {
   for(uword b = 0; b < B; b++){

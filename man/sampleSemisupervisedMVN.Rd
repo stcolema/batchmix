@@ -50,7 +50,8 @@ sampleSemisupervisedMVN(
   sample_s_scale,
   a_s,
   b_s,
-  s_scale_proposal_window
+  s_scale_proposal_window,
+  warm_start
 )
 }
 \arguments{
@@ -205,6 +206,10 @@ used if ``sample_s_scale`` is true.}
 
 \item{s_scale_proposal_window}{Proposal window for the concentration's
 Metropolis-Hastings update; only used if ``sample_s_scale`` is true.}
+
+\item{warm_start}{A named list of sampler state to resume from (see
+continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
+tau2_interaction and lambda_2. An empty list starts from the defaults.}
 }
 \value{
 Named list of the different quantities drawn by the sampler.

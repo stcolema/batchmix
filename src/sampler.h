@@ -319,6 +319,10 @@ public:
                                    arma::uword _gp_kernel_type = 0);
   arma::mat computeBatchClassCounts();
   void updateSimplexFromLogits();
+
+  // Restore the weight-prior and interaction state an earlier chain ended
+  // in (see continueChain()). Absent entries keep their initial values.
+  void setWarmStartState(const Rcpp::List& state);
   void updateGPWeights();
   void updatePartialPoolingWeights();
   void gpHyperparameterMetropolis();

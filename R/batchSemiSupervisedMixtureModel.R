@@ -141,8 +141,14 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             column_type = NULL,
                                             censor_code = NULL,
                                             ...) {
+  # `.warm_start` is internal: continueChain() uses it to pass the state a
+  # chain ended in (labels as component indices, weight-prior and
+  # interaction state). It is not part of the user-facing interface.
+  dots <- list(...)
+  warm_start <- dots$.warm_start
+  dots$.warm_start <- NULL
   n_iter <- .resolveDeprecatedNIter(
-    missing(n_iter), if (missing(n_iter)) NULL else n_iter, list(...),
+    missing(n_iter), if (missing(n_iter)) NULL else n_iter, dots,
     "batchSemiSupervisedMixtureModel"
   )
 
@@ -212,13 +218,22 @@ batchSemiSupervisedMixtureModel <- function(X,
     warning("Iterations to run less than thinning factor. No samples recorded.")
   }
 
-  # Check that the initial labels starts at 0, if not remedy this.
-  if (!any(initial_labels == 0)) {
-    initial_labels <- as.numeric(as.factor(initial_labels)) - 1
-  }
+  if (is.null(warm_start)) {
+    # Check that the initial labels starts at 0, if not remedy this.
+    if (!any(initial_labels == 0)) {
+      initial_labels <- as.numeric(as.factor(initial_labels)) - 1
+    }
 
-  if (max(initial_labels) != (length(unique(initial_labels)) - 1)) {
-    stop("initial labels are not all contiguous integers.")
+    if (max(initial_labels) != (length(unique(initial_labels)) - 1)) {
+      stop("initial labels are not all contiguous integers.")
+    }
+  } else {
+    # A continued chain's labels index the components of the parameters
+    # passed with them (0 to K_max - 1). Empty components are allowed and
+    # must not be renumbered, or labels and parameters would no longer match.
+    if (any(initial_labels < 0 | initial_labels > K_max - 1 | initial_labels != round(initial_labels))) {
+      stop("warm-start labels must be integers between 0 and K_max - 1.")
+    }
   }
 
   # Check that the batch labels starts at 0, if not remedy this.
@@ -384,7 +399,8 @@ batchSemiSupervisedMixtureModel <- function(X,
     sample_s_scale = sample_s_scale,
     a_s = s_scale_shape,
     b_s = s_scale_rate,
-    s_scale_proposal_window = s_scale_proposal_window
+    s_scale_proposal_window = s_scale_proposal_window,
+    warm_start = if (is.null(warm_start)) list() else warm_start$state %||% list()
   )
 
   # Pull samples from the mixture model
@@ -506,7 +522,16 @@ batchSemiSupervisedMixtureModel <- function(X,
       theta,
       eta,
       sample_m_scale
-    ), extra_args))
+    ), extra_args, list(
+      initial_mu = class_means,
+      initial_cov = class_cov,
+      initial_m = batch_shift,
+      initial_S = batch_scale,
+      mu_initialised = class_mean_passed,
+      cov_initialised = class_covariance_passed,
+      m_initialised = batch_shift_passed,
+      S_initialised = batch_scale_passed
+    )))
   }
 
   mcmc_output$concentration <- matrix(concentration, nrow = 1)
@@ -573,6 +598,15 @@ batchSemiSupervisedMixtureModel <- function(X,
   mcmc_output$pp_tau2_rate <- pp_tau2_rate
   mcmc_output$pp_mu_prior_sd <- pp_mu_prior_sd
   mcmc_output$eta <- eta
+
+  # MVN_MIXED's column types and censoring codes are part of the model, so
+  # keep them on the fit: continueChain() and predictNewBatch() need them to
+  # resume or extend the same model rather than one that treats every column
+  # as continuous and every entry as exact.
+  if (type == "MVN_MIXED") {
+    mcmc_output$column_type <- as.integer(column_type)
+    mcmc_output$censor_code <- censor_code
+  }
 
   # Indicate if the model was semi-supervised or unsupervised
   mcmc_output$Semisupervised <- TRUE

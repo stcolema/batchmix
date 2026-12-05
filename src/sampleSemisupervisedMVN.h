@@ -124,6 +124,9 @@
 //' used if ``sample_s_scale`` is true.
 //' @param s_scale_proposal_window Proposal window for the concentration's
 //' Metropolis-Hastings update; only used if ``sample_s_scale`` is true.
+//' @param warm_start A named list of sampler state to resume from (see
+//' continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
+//' tau2_interaction and lambda_2. An empty list starts from the defaults.
 //' @return Named list of the different quantities drawn by the sampler.
 // [[Rcpp::export]]
 Rcpp::List sampleSemisupervisedMVN (
@@ -172,7 +175,8 @@ Rcpp::List sampleSemisupervisedMVN (
     bool sample_s_scale,
     double a_s,
     double b_s,
-    double s_scale_proposal_window
+    double s_scale_proposal_window,
+    Rcpp::List warm_start
 ) ;
 
 #endif /* SAMPLESEMISUPERVISEDMVN_H */

@@ -1,0 +1,224 @@
+# Regression tests for the defects recorded in
+# inst/experiments/adversarial_review_20261205_1540.md.
+
+make_two_class_batches <- function(seed, B = 3, P = 2, n_per_batch = 40,
+                                   mu_true = rbind(c(0, 0), c(6, 6)), sd = 0.8) {
+  set.seed(seed)
+  N <- B * n_per_batch
+  labels <- sample(0:1, N, replace = TRUE)
+  batch_vec <- rep(seq_len(B) - 1L, each = n_per_batch)
+  X <- mu_true[labels + 1, , drop = FALSE] + matrix(rnorm(N * P, sd = sd), N, P)
+  init_means <- t(mu_true)
+  list(X = X, labels = labels, batch_vec = batch_vec, fixed = rep(0L, N),
+       mu_true = mu_true, init_means = init_means, P = P, B = B, N = N)
+}
+
+# ---- M1: predictNewBatch() passes the scale window on the C++ scale --------
+
+test_that("predictNewBatch() passes the tuned batch-scale window to C++ unchanged (M1)", {
+  d <- make_two_class_batches(7101)
+  fit <- batchSemiSupervisedMixtureModel(d$X, n_iter = 200, thin = 5, d$labels, d$fixed,
+    d$batch_vec, "MVN", initial_class_means = d$init_means, verbose = FALSE
+  )
+  proc <- processMCMCChain(fit, burn = 100)
+  X_new <- d$X[1:10, ]
+
+  captured <- NULL
+  local_mocked_bindings(predictNewBatchMVN = function(...) {
+    captured <<- list(...)
+    stop("captured")
+  })
+
+  expect_error(predictNewBatch(proc, d$X, batch_vec = d$batch_vec, X_new = X_new, n_draws = 2), "captured")
+  # final_S_proposal_window is reported on the C++ (internal) scale.
+  expect_equal(captured$S_proposal_window, proc$final_S_proposal_window)
+
+  # Without a tuned value, the user-facing window is inverted, as the fitting
+  # function does before calling C++.
+  proc$final_S_proposal_window <- NULL
+  proc$S_proposal_window <- 0.02
+  expect_error(predictNewBatch(proc, d$X, batch_vec = d$batch_vec, X_new = X_new, n_draws = 2), "captured")
+  expect_equal(captured$S_proposal_window, 1 / 0.02)
+})
+
+test_that("the new batch's scale mixes within each composition draw (M1)", {
+  skip_on_cran()
+  # Large batches make the tuned (internal) window large; passing its
+  # reciprocal froze the new batch's scale in many composition draws.
+  d <- make_two_class_batches(7102, n_per_batch = 300)
+  fit <- batchSemiSupervisedMixtureModel(d$X, n_iter = 1000, thin = 10, d$labels, d$fixed,
+    d$batch_vec, "MVN", initial_class_means = d$init_means, verbose = FALSE
+  )
+  proc <- processMCMCChain(fit, burn = 500)
+  set.seed(7103)
+  lab_new <- sample(0:1, 300, replace = TRUE)
+  X_new <- d$mu_true[lab_new + 1, ] + 1 + matrix(rnorm(600, sd = 1.6), 300, 2)
+
+  n_draws <- 10
+  n_saved <- 10
+  pred <- predictNewBatch(proc, d$X, batch_vec = d$batch_vec, X_new = X_new,
+    n_draws = n_draws, n_pred_iter = 200, pred_burn = 100, pred_thin = 10
+  )
+  distinct <- vapply(seq_len(n_draws) - 1, function(t) {
+    length(unique(pred$scale_new_draws[1, t * n_saved + seq_len(n_saved)]))
+  }, numeric(1))
+  # Before the fix 8 of 20 draws had a single distinct value.
+  expect_true(all(distinct >= 3), info = paste(distinct, collapse = " "))
+})
+
+# ---- M2: MVN_MIXED binary columns keep S = 1 in a new batch ------------------
+
+test_that("predictNewBatch() keeps the new batch's scale at 1 on binary columns (M2)", {
+  skip_on_cran()
+  d <- make_two_class_batches(7201, P = 3, mu_true = rbind(c(0, 0, 0), c(6, 6, 0)))
+  # Third column: a binary indicator that depends on the class.
+  d$X[, 3] <- as.numeric(runif(d$N) < ifelse(d$labels == 1, 0.85, 0.15))
+  column_type <- c(0L, 0L, 1L)
+  censor_code <- matrix(0L, d$N, 3)
+
+  fit <- batchSemiSupervisedMixtureModel(d$X, n_iter = 400, thin = 5, d$labels, d$fixed,
+    d$batch_vec, "MVN_MIXED", column_type = column_type, censor_code = censor_code,
+    verbose = FALSE
+  )
+  expect_identical(fit$column_type, column_type)
+  expect_identical(fit$censor_code, censor_code)
+  proc <- processMCMCChain(fit, burn = 200)
+  expect_true(all(proc$batch_scale[3, , ] == 1))
+
+  # No-data case: column_type comes from the fit.
+  pred0 <- predictNewBatch(proc, d$X)
+  expect_true(all(pred0$scale_draws[3, ] == 1))
+  expect_true(all(pred0$scale_draws[1:2, ] > 1))
+
+  # Data case, again without passing column_type/censor_code.
+  set.seed(7202)
+  lab_new <- sample(0:1, 30, replace = TRUE)
+  X_new <- cbind(
+    d$mu_true[lab_new + 1, 1:2] + matrix(rnorm(60, sd = 0.8), 30, 2),
+    as.numeric(runif(30) < ifelse(lab_new == 1, 0.85, 0.15))
+  )
+  pred <- predictNewBatch(proc, d$X, batch_vec = d$batch_vec, X_new = X_new,
+    n_draws = 5, n_pred_iter = 60, pred_thin = 2
+  )
+  expect_true(all(pred$scale_new_draws[3, ] == 1))
+  expect_equal(unname(pred$scale_est[3]), 1)
+})
+
+# ---- Continuation: H1-H3, M4, M5 and the lambda_2 flag ----------------------
+
+test_that("continueChain() keeps the MVN_LKJ covariance moving (H1)", {
+  skip_on_cran()
+  d <- make_two_class_batches(7301, n_per_batch = 50)
+  d$X <- d$X * 10
+  fit <- batchSemiSupervisedMixtureModel(d$X, n_iter = 1000, thin = 10, d$labels,
+    rep(1L, d$N), d$batch_vec, "MVN_LKJ", initial_class_means = d$init_means * 10,
+    eta = 2, verbose = FALSE
+  )
+  cont <- continueChain(fit, d$X, rep(1L, d$N), d$batch_vec, n_iter = 1000, keep_old_samples = FALSE)
+  # Before the fix the warm-started covariance never moved (r and sigma
+  # acceptance 0) because R and sigma kept their prior draws.
+  expect_gt(length(unique(cont$covariance[1, 1, ])), 20)
+  expect_true(all(cont$r_acceptance_rate > 0.05))
+  expect_true(all(cont$sigma_acceptance_rate > 0.05))
+  expect_equal(cont$eta, 2)
+})
+
+test_that("continueChain() continues the same MVN_MIXED model (H2)", {
+  skip_on_cran()
+  d <- make_two_class_batches(7401, P = 3, mu_true = rbind(c(0, 0, 0), c(6, 6, 0)))
+  d$X[, 3] <- as.numeric(runif(d$N) < ifelse(d$labels == 1, 0.85, 0.15))
+  column_type <- c(0L, 0L, 1L)
+  censor_code <- matrix(0L, d$N, 3)
+  fit <- batchSemiSupervisedMixtureModel(d$X, n_iter = 300, thin = 5, d$labels, d$fixed,
+    d$batch_vec, "MVN_MIXED", column_type = column_type, censor_code = censor_code,
+    eta = 3, verbose = FALSE
+  )
+  cont <- continueChain(fit, d$X, d$fixed, d$batch_vec, n_iter = 300)
+
+  expect_equal(cont$eta, 3)
+  expect_identical(cont$column_type, column_type)
+  n_saved <- dim(cont$latent_data)[3]
+  expect_equal(n_saved, 120)
+  # Binary column: probit latent values (not the 0/1 data), scale pinned at 1,
+  # in the continued segment as in the original one.
+  latent_new <- cont$latent_data[, 3, 61:120]
+  expect_false(all(latent_new %in% c(0, 1)))
+  expect_true(all(cont$batch_scale[3, , ] == 1))
+})
+
+test_that("continueChain() keeps labels and parameters matched when components are empty (H3)", {
+  d <- make_two_class_batches(7501)
+  # Most labels fixed, so that two components stay occupied.
+  fixed <- as.integer(seq_len(d$N) %% 10 != 0)
+  fit <- batchSemiSupervisedMixtureModel(d$X, n_iter = 200, thin = 10, d$labels, fixed,
+    d$batch_vec, "MVN", K_max = 4, initial_class_means = cbind(d$init_means, c(-20, -20), c(20, -20)),
+    batch_weight_prior = "global", alpha = 0.1, verbose = FALSE
+  )
+  last <- nrow(fit$samples)
+  empty <- setdiff(0:3, fit$samples[last, ])
+  skip_if(length(empty) == 0, "no empty component to move")
+
+  # Move an empty component into slot 0, so no item has label 0: before the
+  # fix the labels were then renumbered while the parameters stayed in their
+  # slots.
+  perm <- c(empty[1], setdiff(0:3, empty[1]))
+  new_slot <- match(0:3, perm) - 1L
+  fit$samples[last, ] <- new_slot[fit$samples[last, ] + 1]
+  fit$means[, , last] <- fit$means[, perm + 1, last]
+  cov_last <- fit$covariance[, , last]
+  fit$covariance[, , last] <- cov_last[, as.vector(sapply(perm, function(k) k * 2 + 1:2))]
+  expect_false(any(fit$samples[last, ] == 0))
+
+  cont <- continueChain(fit, d$X, fixed, d$batch_vec, n_iter = 20, keep_old_samples = FALSE)
+  first_new <- cont$samples[1, ]
+  expect_gt(mean(first_new == fit$samples[last, ]), 0.95)
+})
+
+test_that("continueChain() keeps the batch-scale prior mean and keeps sampling lambda_2 (M4)", {
+  d <- make_two_class_batches(7601)
+  fit <- batchSemiSupervisedMixtureModel(d$X, n_iter = 300, thin = 5, d$labels, d$fixed,
+    d$batch_vec, "MVN", initial_class_means = d$init_means, verbose = FALSE
+  )
+  expect_true(fit$sample_m_scale)
+  expect_true(fit$sample_s_scale)
+  cont <- continueChain(fit, d$X, d$fixed, d$batch_vec, n_iter = 300, keep_old_samples = FALSE)
+  expect_equal(cont$s_scale_prior_mean, fit$s_scale_prior_mean)
+  expect_equal(cont$theta, fit$theta)
+  expect_true(cont$sample_m_scale)
+  expect_gt(length(unique(as.numeric(cont$lambda_2))), 1)
+})
+
+test_that("continueChain() works with K_max = 1 and P = 1, and joins every trace (M5)", {
+  set.seed(7701)
+  X <- matrix(rnorm(60), ncol = 1)
+  batch_vec <- rep(0:1, each = 30)
+  fit <- batchSemiSupervisedMixtureModel(X, n_iter = 100, thin = 5, rep(0L, 60), rep(0L, 60),
+    batch_vec, "MVN", K_max = 1, verbose = FALSE
+  )
+  cont <- continueChain(fit, X, rep(0L, 60), batch_vec, n_iter = 100)
+  n_saved <- 40
+  expect_equal(nrow(cont$samples), n_saved)
+  expect_equal(dim(cont$means)[3], n_saved)
+  expect_equal(dim(cont$eta_logit)[3], n_saved)
+  expect_equal(ncol(cont$pp_mu), n_saved)
+  expect_equal(length(cont$lambda_2), n_saved)
+  expect_equal(cont$n_iter, 200)
+})
+
+test_that("continueChain() resumes the tuned covariance window and the weight-prior state (M5)", {
+  d <- make_two_class_batches(7801)
+  fit <- batchSemiSupervisedMixtureModel(d$X, n_iter = 300, thin = 5, d$labels, d$fixed,
+    d$batch_vec, "MVN", initial_class_means = d$init_means, verbose = FALSE
+  )
+  captured <- NULL
+  local_mocked_bindings(sampleSemisupervisedMVN = function(...) {
+    captured <<- list(...)
+    stop("captured")
+  })
+  expect_error(continueChain(fit, d$X, d$fixed, d$batch_vec, n_iter = 10), "captured")
+  # Positional argument 8 is the cov window on the C++ scale.
+  expect_equal(captured[[8]], fit$final_cov_proposal_window)
+  expect_equal(captured$warm_start$eta_logit, fit$eta_logit[, , 60])
+  expect_equal(captured$warm_start$pp_mu, fit$pp_mu[, 60])
+  expect_false(captured$auto_tune)
+})

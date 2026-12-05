@@ -60,7 +60,8 @@ Rcpp::List sampleSemisupervisedMVNSeparationStrategy (
     bool sample_s_scale,
     double a_s,
     double b_s,
-    double s_scale_proposal_window
+    double s_scale_proposal_window,
+    Rcpp::List warm_start
 ) {
 
   mvnSamplerSeparationStrategy my_sampler(K,
@@ -147,6 +148,14 @@ Rcpp::List sampleSemisupervisedMVNSeparationStrategy (
     my_sampler.S = initial_S;
   }
 
+  if(cov_initialised) {
+    my_sampler.decomposeCovariance();
+  }
+  my_sampler.setWarmStartState(warm_start);
+  if(sample_m_scale && warm_start.containsElementNamed("lambda_2")) {
+    my_sampler.lambda_2 = Rcpp::as<double>(warm_start["lambda_2"]);
+    my_sampler.batch_shift_prior_precision = 1.0 / (my_sampler.delta_2 * my_sampler.lambda_2);
+  }
   my_sampler.matrixCombinations();
 
   arma::uvec prev_mu_count = my_sampler.mu_count;

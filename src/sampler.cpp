@@ -559,6 +559,61 @@ static double softmaxLogLik(const arma::mat& eta, const arma::mat& counts, const
 
 // Converts the current logits eta_logit (B x K) to per-batch simplex weights
 // w_batch (B x K) by a softmax; shared by every batch-weight-prior update.
+// Restores the batch-weight logits and their hyperparameters, and the
+// interaction term and its variances, from `state` (names as in the
+// drivers' output: eta_logit B x K, pp_mu/pp_tau2/gp_beta length K, gamma
+// P x (K * B) in the saved layout, tau2_interaction length P). Must run
+// before matrixCombinations(), which folds gamma into mean_sum.
+void sampler::setWarmStartState(const Rcpp::List& state) {
+  if(state.size() == 0) {
+    return;
+  }
+
+  if(weight_prior_type != 0 && state.containsElementNamed("eta_logit")) {
+    arma::mat eta_in = Rcpp::as<arma::mat>(state["eta_logit"]);
+    if(eta_in.n_rows != B || eta_in.n_cols != K) {
+      Rcpp::stop("warm start: eta_logit must be B x K.");
+    }
+    eta_logit = eta_in;
+    updateSimplexFromLogits();
+  }
+
+  if(weight_prior_type == 1) {
+    if(state.containsElementNamed("pp_mu")) {
+      pp_mu = Rcpp::as<arma::vec>(state["pp_mu"]);
+    }
+    if(state.containsElementNamed("pp_tau2")) {
+      pp_tau2 = Rcpp::as<arma::vec>(state["pp_tau2"]);
+    }
+    if(pp_mu.n_elem != K || pp_tau2.n_elem != K) {
+      Rcpp::stop("warm start: pp_mu and pp_tau2 must have length K.");
+    }
+  }
+
+  if(weight_prior_type == 2 && state.containsElementNamed("gp_beta")) {
+    gp_beta = Rcpp::as<arma::vec>(state["gp_beta"]);
+    if(gp_beta.n_elem != K) {
+      Rcpp::stop("warm start: gp_beta must have length K.");
+    }
+  }
+
+  if(include_interaction) {
+    if(state.containsElementNamed("gamma")) {
+      arma::mat gamma_in = Rcpp::as<arma::mat>(state["gamma"]);
+      if(gamma_in.n_rows != P || gamma_in.n_cols != K * B) {
+        Rcpp::stop("warm start: gamma must be P x (K * B).");
+      }
+      gamma = arma::cube(gamma_in.memptr(), P, K, B);
+    }
+    if(state.containsElementNamed("tau2_interaction")) {
+      tau2_interaction = Rcpp::as<arma::vec>(state["tau2_interaction"]);
+      if(tau2_interaction.n_elem != P) {
+        Rcpp::stop("warm start: tau2_interaction must have length P.");
+      }
+    }
+  }
+};
+
 void sampler::updateSimplexFromLogits() {
   vec N_b_d = conv_to<vec>::from(N_b);
 

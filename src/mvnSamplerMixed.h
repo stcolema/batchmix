@@ -115,6 +115,9 @@ public:
   // columns p (see class-level identifiability note above).
   void sampleCovPrior();
   void sampleSPrior();
+
+  // As the parent's, then pins sigma at 1 on binary columns.
+  void decomposeCovariance() override;
   void sigmaMHStep();
   void batchScaleMetropolis();
 

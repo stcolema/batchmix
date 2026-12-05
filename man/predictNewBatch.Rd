@@ -69,11 +69,13 @@ defaults to \code{floor(n_pred_iter / 2)}. Ignored if \code{X_new} is
 Ignored if \code{X_new} is \code{NULL}.}
 
 \item{column_type, censor_code}{Only for \code{processed_chain$type == "MVN_MIXED"}:
-the SAME \code{column_type}/\code{censor_code} originally passed to
-\code{\link{batchSemiSupervisedMixtureModel}} (again not stored on the
-fit object - same convention as \code{X}/\code{batch_vec}). Required,
-and only used, when \code{X_new} is supplied and the type is
-\code{"MVN_MIXED"}.}
+the \code{column_type}/\code{censor_code} originally passed to
+\code{\link{batchSemiSupervisedMixtureModel}}. Fits made by this version
+store both, and they are taken from the fit when left \code{NULL}; fits
+made before they were stored need them passed when \code{X_new} is
+supplied.
+\code{column_type} also pins the new batch's scale at 1 on binary
+columns, as in the fit.}
 
 \item{censor_code_new}{Only for \code{type == "MVN_MIXED"}: \code{X_new}'s
 own censoring indicator, same convention as \code{censor_code}. Defaults

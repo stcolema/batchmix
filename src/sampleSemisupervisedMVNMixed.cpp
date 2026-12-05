@@ -54,7 +54,16 @@ Rcpp::List sampleSemisupervisedMVNMixed(
     bool sample_s_scale,
     double a_s,
     double b_s,
-    double s_scale_proposal_window
+    double s_scale_proposal_window,
+    arma::mat initial_mu,
+    arma::cube initial_cov,
+    arma::mat initial_m,
+    arma::mat initial_S,
+    bool mu_initialised,
+    bool cov_initialised,
+    bool m_initialised,
+    bool S_initialised,
+    Rcpp::List warm_start
 ) {
 
   mvnSamplerMixed my_sampler(K,
@@ -129,6 +138,29 @@ Rcpp::List sampleSemisupervisedMVNMixed(
   arma::uword save_int = 0;
 
   my_sampler.sampleFromPriors();
+  if(mu_initialised) {
+    my_sampler.mu = initial_mu;
+  }
+  if(cov_initialised) {
+    my_sampler.cov = initial_cov;
+    my_sampler.decomposeCovariance();
+  }
+  if(m_initialised) {
+    my_sampler.m = initial_m;
+  }
+  if(S_initialised) {
+    my_sampler.S = initial_S;
+    for(arma::uword p = 0; p < P; p++) {
+      if(column_type(p) == 1) {
+        my_sampler.S.row(p).ones();
+      }
+    }
+  }
+  my_sampler.setWarmStartState(warm_start);
+  if(sample_m_scale && warm_start.containsElementNamed("lambda_2")) {
+    my_sampler.lambda_2 = Rcpp::as<double>(warm_start["lambda_2"]);
+    my_sampler.batch_shift_prior_precision = 1.0 / (my_sampler.delta_2 * my_sampler.lambda_2);
+  }
   my_sampler.matrixCombinations();
 
   arma::uvec prev_mu_count = my_sampler.mu_count;

@@ -6,6 +6,46 @@
   `loo`, parallel chains (`n_cores`) and the corrected Rhat/ESS, and has a table of the names shared with `mdir`
   and the differences that remain.
 
+## Fixes from a second adversarial review: prediction and continuation
+
+See `inst/experiments/adversarial_review_20261205_1540.md` (H1-H3, M1, M2, M4, M5).
+Regression tests are in `tests/testthat/test-review-20261205.R`.
+
+* **`continueChain()` and `continueChains()` could continue a different model, or
+  freeze it.**
+  * `MVN_LKJ`: only the covariance was restored, while the correlation matrix and
+    standard deviations that the sampler actually moves kept their prior draws. In one
+    example the continued covariance never changed in 300 saved draws (acceptance 0). A
+    supplied `initial_class_covariance` is now decomposed into both.
+  * `MVN_MIXED`: `column_type`, `censor_code` and `eta` were not passed on, so binary
+    columns were refitted as Gaussian, censored bounds as exact values, and `eta` reset
+    to 1. The fit now stores `column_type` and `censor_code`, and the `MVN_MIXED`
+    sampler now accepts initial values (it silently ignored `initial_class_means` and
+    the other `initial_*` arguments before).
+  * When the last draw left component 0 empty, the labels were renumbered while the
+    parameters kept their order, so labels and parameters no longer matched; a gap
+    elsewhere stopped the run. Labels are now passed as component indices.
+  * `lambda_2` stopped being sampled: the fit records `m_scale = 0.01` when `lambda_2`
+    is sampled, and `continueChain()` read that back as a fixed value. This affected
+    every continuation with the default `m_scale = NULL`.
+  * Resuming at the last `rho` with the original `theta` changed the prior mean of the
+    batch scale (0.5 became 0.74 in one example); `theta` now moves with `rho`.
+  * The tuned covariance window was replaced by the original one, and the `MVN_LKJ`
+    correlation and standard-deviation windows by the defaults. The batch-weight logits
+    and their hyperparameters, the interaction term and `lambda_2` restarted from their
+    initial values. All now resume from the last saved draw.
+  * `K_max = 1` or `P = 1` failed. Every trace, including `pp_mu`, `pp_tau2`, `gp_beta`
+    and `latent_data`, is now joined along its draw axis, and every acceptance rate is
+    averaged over the two segments.
+* **`predictNewBatch(X_new = ...)` proposed the new batch's scale with the reciprocal of
+  the tuned window.** The window came back from C++ on its internal scale and was
+  inverted before being passed straight back to C++. With 300 items per training batch
+  the new batch's scale often never moved within a composition draw. Fits without a
+  tuned window had the opposite error.
+* **`predictNewBatch()` drew the new batch's scale above 1 on `MVN_MIXED` binary
+  columns**, where the model fixes it at 1. `column_type` and `censor_code` are now taken
+  from the fit when not supplied.
+
 ## Fixes from an adversarial review of the samplers and priors
 
 * **`MVN_MIXED` with a binary column barely updated the batch scale of the continuous

@@ -290,7 +290,7 @@
 # continueChain()'s `X` argument): the fit object does not store it, and
 # it is needed here only to recompute delta_2, the empirical-Bayes shift
 # prior scale (see .batchShiftDelta2()).
-.predictiveShiftScaleDraws <- function(processed_chain, X) {
+.predictiveShiftScaleDraws <- function(processed_chain, X, column_type = NULL) {
   P <- processed_chain$P
   n_saved <- dim(processed_chain$means)[3]
 
@@ -325,6 +325,12 @@
   scale_draws <- S_loc + matrix(1 / stats::rgamma(P * n_saved,
     shape = rep(rho_draws, each = P), rate = rep(theta_draws, each = P)
   ), nrow = P, ncol = n_saved)
+
+  # MVN_MIXED pins S_{b,p} = 1 on binary (probit) columns for identifiability
+  # (mvnSamplerMixed::sampleSPrior()), so a new batch's scale is 1 there too.
+  if (!is.null(column_type)) {
+    scale_draws[column_type == 1L, ] <- 1.0
+  }
 
   list(shift = shift_draws, scale = scale_draws)
 }
@@ -395,11 +401,13 @@
 #' @param pred_thin Thinning factor applied to the recorded sweeps.
 #' Ignored if \code{X_new} is \code{NULL}.
 #' @param column_type,censor_code Only for \code{processed_chain$type == "MVN_MIXED"}:
-#' the SAME \code{column_type}/\code{censor_code} originally passed to
-#' \code{\link{batchSemiSupervisedMixtureModel}} (again not stored on the
-#' fit object - same convention as \code{X}/\code{batch_vec}). Required,
-#' and only used, when \code{X_new} is supplied and the type is
-#' \code{"MVN_MIXED"}.
+#' the \code{column_type}/\code{censor_code} originally passed to
+#' \code{\link{batchSemiSupervisedMixtureModel}}. Fits made by this version
+#' store both, and they are taken from the fit when left \code{NULL}; fits
+#' made before they were stored need them passed when \code{X_new} is
+#' supplied.
+#' \code{column_type} also pins the new batch's scale at 1 on binary
+#' columns, as in the fit.
 #' @param censor_code_new Only for \code{type == "MVN_MIXED"}: \code{X_new}'s
 #' own censoring indicator, same convention as \code{censor_code}. Defaults
 #' to no censoring (all-zero) if \code{X_new} has any censored/binary
@@ -448,9 +456,18 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
     }
   }
 
+  # Fits made since column_type/censor_code were stored on the fit need
+  # neither argument; older MVN_MIXED fits still need them passed.
+  if (identical(processed_chain$type, "MVN_MIXED")) {
+    column_type <- column_type %||% processed_chain$column_type
+    censor_code <- censor_code %||% processed_chain$censor_code
+  }
+
   weights_info <- .predictiveWeightDraws(processed_chain, new_batch_coordinate)
   weight_draws <- weights_info$weight_draws
-  shift_scale <- .predictiveShiftScaleDraws(processed_chain, X)
+  shift_scale <- .predictiveShiftScaleDraws(processed_chain, X,
+    column_type = if (identical(processed_chain$type, "MVN_MIXED")) column_type else NULL
+  )
 
   weight_est <- apply(weight_draws, 2, stats::median)
   shift_est <- apply(shift_scale$shift, 1, stats::median)
@@ -556,10 +573,17 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
     pp_mu_prior_sd = processed_chain$pp_mu_prior_sd %||% 10.0,
     eta_proposal_window = processed_chain$final_eta_proposal_window %||% processed_chain$eta_proposal_window %||% 0.1,
     m_proposal_window = processed_chain$final_m_proposal_window %||% processed_chain$m_proposal_window %||% 0.5**2,
+    # The C++ drivers take the batch-scale window on their internal scale,
+    # the reciprocal of the user-facing one (see the actual_*_proposal_window
+    # lines in batchSemiSupervisedMixtureModel()). final_S_proposal_window is
+    # already on the internal scale, so it is passed as is; the user-facing
+    # S_proposal_window must be inverted. continueChain() inverts the final
+    # value because it goes back through batchSemiSupervisedMixtureModel(),
+    # which inverts it again; these drivers are called directly.
     S_proposal_window = if (!is.null(processed_chain$final_S_proposal_window)) {
-      1.0 / processed_chain$final_S_proposal_window
+      processed_chain$final_S_proposal_window
     } else {
-      processed_chain$S_proposal_window %||% 0.01
+      1.0 / (processed_chain$S_proposal_window %||% 0.01)
     },
     n_pred_iter = n_pred_iter, pred_burn = pred_burn, pred_thin = pred_thin
   )
@@ -574,7 +598,7 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
   }
   if (type == "MVN_MIXED") {
     if (is.null(column_type) || is.null(censor_code)) {
-      stop("column_type and censor_code (the same ones passed to the original fit) are required for type = 'MVN_MIXED'.")
+      stop("column_type and censor_code (the same ones passed to the original fit) are required for type = 'MVN_MIXED' fits that do not store them.")
     }
     args$column_type <- as.integer(column_type)
     args$censor_code <- matrix(as.integer(censor_code), nrow(X), ncol(X))

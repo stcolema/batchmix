@@ -289,6 +289,25 @@ void mvnSamplerSeparationStrategy::sScaleConcentrationMetropolis() {
 }
 
 // Update the common matrix manipulations to avoid recalculating N times
+void mvnSamplerSeparationStrategy::decomposeCovariance() {
+  for(uword k = 0; k < K; k++) {
+    arma::vec sd = arma::sqrt(cov.slice(k).diag());
+    if(any(sd <= 0.0) || !sd.is_finite()) {
+      Rcpp::stop("initial covariance must have a positive, finite diagonal.");
+    }
+    arma::mat d_inv = arma::diagmat(1.0 / sd);
+    arma::mat R_k = d_inv * cov.slice(k) * d_inv;
+    R_k = 0.5 * (R_k + R_k.t());
+    R_k.diag().ones();
+
+    sigma.col(k) = sd;
+    Sigma_mat.slice(k).zeros();
+    Sigma_mat.slice(k).diag() = sd;
+    R.slice(k) = R_k;
+    cov.slice(k) = Sigma_mat.slice(k) * R_k * Sigma_mat.slice(k);
+  }
+};
+
 void mvnSamplerSeparationStrategy::matrixCombinations() {
 
   for(uword k = 0; k < K; k++) {

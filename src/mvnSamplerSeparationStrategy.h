@@ -161,6 +161,11 @@ public:
   // Update the common matrix manipulations to avoid recalculating N times
   virtual void matrixCombinations();
 
+  // Sets sigma, Sigma_mat and R from cov (used when cov is supplied as a
+  // starting value), so that the state the R and sigma moves act on agrees
+  // with cov.
+  virtual void decomposeCovariance();
+
   // The Gibbs step that redraws every missing (NaN) entry of X from its
   // full conditional given the other entries of the same item and the
   // current parameters, item by item, coordinate by coordinate (a

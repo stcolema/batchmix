@@ -47,7 +47,16 @@ sampleSemisupervisedMVNMixed(
   sample_s_scale,
   a_s,
   b_s,
-  s_scale_proposal_window
+  s_scale_proposal_window,
+  initial_mu,
+  initial_cov,
+  initial_m,
+  initial_S,
+  mu_initialised,
+  cov_initialised,
+  m_initialised,
+  S_initialised,
+  warm_start
 )
 }
 \arguments{
@@ -107,6 +116,18 @@ used if ``sample_s_scale`` is true.}
 
 \item{s_scale_proposal_window}{Proposal window for the concentration's
 Metropolis-Hastings update; only used if ``sample_s_scale`` is true.}
+
+\item{initial_mu, initial_cov, initial_m, initial_S}{Initial values of the
+class means (P x K), class covariances (P x P x K), batch shifts and batch
+scales (P x B); used only where the matching ``*_initialised`` flag is
+true. Binary columns keep sigma = 1 and S = 1 whatever is supplied.}
+
+\item{mu_initialised, cov_initialised, m_initialised, S_initialised}{Flags
+for which initial values were supplied.}
+
+\item{warm_start}{A named list of sampler state to resume from (see
+continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
+tau2_interaction and lambda_2. An empty list starts from the defaults.}
 }
 \value{
 A named list of MCMC samples and diagnostics.
