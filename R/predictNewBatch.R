@@ -553,8 +553,8 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
     # its first retained value is only ever used as the constructor's
     # initial value here - every draw's own rho_draws(t) overwrites it
     # before matrixCombinations() runs, whether or not sample_s_scale was
-    # actually TRUE at training time (see the 4 predictNewBatch*.cpp
-    # drivers' `if (sample_s_scale) { ... }` guard).
+    # actually TRUE at training time (see the `if (in.sample_s_scale)` guard
+    # in runPrediction(), src/predictionChain.h).
     rho = processed_chain$rho[1],
     theta = processed_chain$theta,
     rho_draws = processed_chain$rho[draw_idx],
@@ -588,28 +588,28 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
     n_pred_iter = n_pred_iter, pred_burn = pred_burn, pred_thin = pred_thin
   )
 
+  # The shared inputs go to C++ as one named list (read by name in
+  # PredictionInputs, src/predictionChain.h); only the type-specific ones are
+  # separate arguments.
+  type_args <- list()
   if (type == "MVT") {
-    args$t_df_draws <- processed_chain$t_df[draw_idx, , drop = FALSE] # n_draws x K, matching predictNewBatchMVT()'s t_df_draws.row(t)
-    args$t_df_proposal_window <- processed_chain$t_df_proposal_window %||% 0.015
-    # matches predictNewBatchMVT()'s parameter order (t_df_draws sits right
-    # after cov_draws; t_df_proposal_window right after S_proposal_window) -
-    # do.call() matches by name, so list order here doesn't actually matter,
-    # but keeping this comment next to both insertions for anyone reading it.
+    type_args$t_df_draws <- processed_chain$t_df[draw_idx, , drop = FALSE] # n_draws x K
+    type_args$t_df_proposal_window <- processed_chain$t_df_proposal_window %||% 0.015
   }
   if (type == "MVN_MIXED") {
     if (is.null(column_type) || is.null(censor_code)) {
       stop("column_type and censor_code (the same ones passed to the original fit) are required for type = 'MVN_MIXED' fits that do not store them.")
     }
-    args$column_type <- as.integer(column_type)
-    args$censor_code <- matrix(as.integer(censor_code), nrow(X), ncol(X))
-    args$censor_code_new <- if (is.null(censor_code_new)) {
+    type_args$column_type <- as.integer(column_type)
+    type_args$censor_code <- matrix(as.integer(censor_code), nrow(X), ncol(X))
+    type_args$censor_code_new <- if (is.null(censor_code_new)) {
       matrix(0L, N_new, ncol(X_new))
     } else {
       matrix(as.integer(censor_code_new), N_new, ncol(X_new))
     }
   }
 
-  raw <- do.call(get(.predictNewBatchDriverName(type)), args)
+  raw <- do.call(get(.predictNewBatchDriverName(type)), c(list(inputs = args), type_args))
 
   # raw$label_new/alloc_new are 0-indexed (the C++ layer's convention);
   # +1 to match this package's usual 1-indexed class labels everywhere else

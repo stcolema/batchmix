@@ -148,6 +148,11 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   model type, so `names(fit)` lists them in a different order than before; nothing in the
   package indexes the fit by position. The golden tests compare fits element by element,
   by name.
+* The four new-batch predictors (`predictNewBatchMVN()` and its MVT, LKJ and MIXED
+  counterparts) likewise share one composition sampler (`src/predictionChain.h`). Each
+  keeps its own sampler and, for MVT and MVN_MIXED, one step per posterior draw (fixing
+  the degrees of freedom, or pinning a binary column's batch scale at 1). The inputs
+  common to all four are passed as one named list. Predictions are bit-identical.
 * New golden fixtures (`tests/testthat/test-golden-extended.R`) pin, for every model
   type, GP and global weights, sampled GP hyperparameters, the interaction term, fixed
   `lambda_2` and `rho`, missing entries, no auto-tuning, continuation and prediction of a

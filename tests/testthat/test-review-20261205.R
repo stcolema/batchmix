@@ -31,14 +31,14 @@ test_that("predictNewBatch() passes the tuned batch-scale window to C++ unchange
 
   expect_error(predictNewBatch(proc, d$X, batch_vec = d$batch_vec, X_new = X_new, n_draws = 2), "captured")
   # final_S_proposal_window is reported on the C++ (internal) scale.
-  expect_equal(captured$S_proposal_window, proc$final_S_proposal_window)
+  expect_equal(captured$inputs$S_proposal_window, proc$final_S_proposal_window)
 
   # Without a tuned value, the user-facing window is inverted, as the fitting
   # function does before calling C++.
   proc$final_S_proposal_window <- NULL
   proc$S_proposal_window <- 0.02
   expect_error(predictNewBatch(proc, d$X, batch_vec = d$batch_vec, X_new = X_new, n_draws = 2), "captured")
-  expect_equal(captured$S_proposal_window, 1 / 0.02)
+  expect_equal(captured$inputs$S_proposal_window, 1 / 0.02)
 })
 
 test_that("the new batch's scale mixes within each composition draw (M1)", {
