@@ -55,13 +55,6 @@ public:
   // identifiable, not the mean itself).
   bool sample_s_scale = false;
 
-  // 1 (weight) + P (mean) + P*(P+1)/2 (covariance, via the R/sigma
-  // decomposition: P*(P-1)/2 free off-diagonal entries of R plus P
-  // entries of sigma = P*(P+1)/2, the same count as a general covariance
-  // matrix, since (R, sigma) is a bijective reparameterisation of it).
-  arma::uword n_param_cluster = 1 + P + P * (P + 1) * 0.5,
-    n_param_batch = 2 * P;
-  
   // Prior hyperparameters and proposal parameters
   double kappa = 0.01,
 
@@ -238,7 +231,6 @@ public:
   // Mixture specific functions
   virtual void metropolisStep() override;
   virtual void sampleFromPriors() override;
-  virtual void calcBIC() override;
   virtual arma::vec itemLogLikelihood(arma::vec x, arma::uword b) override;
 
 };

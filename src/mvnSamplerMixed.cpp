@@ -64,6 +64,38 @@ _sample_s_scale
 ) {
 
   column_type = _column_type;
+
+  // Per cluster: 1 (weight) + P (mean; free for every column, including
+  // binary ones - only the SCALE of a binary column's latent variance is
+  // unidentified, not its location) + P*(P-1)/2 (R's free off-diagonal
+  // entries; also free for every column pair, including binary-binary and
+  // binary-continuous pairs - correlations involving a probit-linked
+  // column are identified, this is the standard tetrachoric/polyserial
+  // correlation result) + n_continuous (sigma; only continuous columns
+  // have a free marginal SD, binary columns are fixed at 1).
+  //
+  // Per batch: P (shift; free for every column) + n_continuous (scale;
+  // only continuous columns are free).
+  //
+  // IMPORTANT CAVEAT: unlike the fully-continuous samplers, observed_likelihood
+  // here is the log-density of the augmented complete data (X_t, including
+  // the latent draws for binary/missing/censored entries), not the true
+  // marginal log p(y | theta) of the observed outcomes - that would require
+  // integrating out the augmented latent variables, e.g. via GHK simulation
+  // of the relevant multivariate normal orthant probabilities, which is not
+  // implemented. BIC values from this sampler are therefore only a rough,
+  // within-model convergence/complexity diagnostic; they should not be
+  // used to compare against BIC from a model with no binary/missing/
+  // censored columns, or trusted for rigorous model selection, without
+  // that correction.
+  //
+  // structuralExtraBICParams() adds the interaction term's and the
+  // batch-specific weight prior's parameters when enabled; see
+  // sampler::calcBIC().
+  double n_continuous = (double) accu(column_type == 0);
+  n_param_cluster = 1.0 + P + P * (P - 1) * 0.5 + n_continuous;
+  n_param_batch = P + n_continuous;
+
   censor_code = _censor_code;
   X_raw = _X;
   X_raw_t = _X.t();
@@ -532,38 +564,3 @@ void mvnSamplerMixed::sigmaMHStep() {
   }
 };
 
-// Per cluster: 1 (weight) + P (mean; free for every column, including
-// binary ones - only the SCALE of a binary column's latent variance is
-// unidentified, not its location) + P*(P-1)/2 (R's free off-diagonal
-// entries; also free for every column pair, including binary-binary and
-// binary-continuous pairs - correlations involving a probit-linked
-// column are identified, this is the standard tetrachoric/polyserial
-// correlation result) + n_continuous (sigma; only continuous columns
-// have a free marginal SD, binary columns are fixed at 1).
-//
-// Per batch: P (shift; free for every column) + n_continuous (scale;
-// only continuous columns are free).
-//
-// IMPORTANT CAVEAT: unlike the fully-continuous samplers, observed_likelihood
-// here is the log-density of the augmented complete data (X_t, including
-// the latent draws for binary/missing/censored entries), not the true
-// marginal log p(y | theta) of the observed outcomes - that would require
-// integrating out the augmented latent variables, e.g. via GHK simulation
-// of the relevant multivariate normal orthant probabilities, which is not
-// implemented. BIC values from this sampler are therefore only a rough,
-// within-model convergence/complexity diagnostic; they should not be
-// used to compare against BIC from a model with no binary/missing/
-// censored columns, or trusted for rigorous model selection, without
-// that correction.
-void mvnSamplerMixed::calcBIC() {
-
-  double n_continuous = (double) accu(column_type == 0);
-  double n_param_cluster_mixed = 1.0 + P + P * (P - 1) * 0.5 + n_continuous;
-  double n_param_batch_mixed = P + n_continuous;
-
-  // structuralExtraBICParams() adds the interaction term's and/or the
-  // batch-specific weight prior's extra parameters when either is enabled
-  // (0 in the default configuration) - see sampler.h/.cpp.
-  BIC = 2 * observed_likelihood - (n_param_cluster_mixed * K_occ + n_param_batch_mixed * B + structuralExtraBICParams()) * std::log(N);
-
-};

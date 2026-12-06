@@ -109,17 +109,17 @@ public:
   // once per MCMC sweep, before updateAllocation()/metropolisStep(), so
   // that every other (unmodified, inherited) step operates on complete
   // continuous-scale data exactly as in mvnSamplerSeparationStrategy.
-  void updateLatentData();
+  void updateLatentData() override;
 
   // Overridden to hold sigma_{k,p} = 1 and S_{b,p} = 1 fixed for binary
   // columns p (see class-level identifiability note above).
-  void sampleCovPrior();
-  void sampleSPrior();
+  void sampleCovPrior() override;
+  void sampleSPrior() override;
 
   // As the parent's, then pins sigma at 1 on binary columns.
   void decomposeCovariance() override;
-  void sigmaMHStep();
-  void batchScaleMetropolis();
+  void sigmaMHStep() override;
+  void batchScaleMetropolis() override;
 
   // As mvnSamplerSeparationStrategy::sLogKernel(), but the S ~ S_loc +
   // InvGamma(rho, theta) prior is summed over continuous columns only. A
@@ -136,15 +136,7 @@ public:
   // log-likelihood sum: their S(p, b) is fixed at 1 for identification
   // (see batchScaleMetropolis() above) rather than an actual draw from the
   // batch-scale family, so it must not inform the concentration estimate.
-  virtual void sScaleConcentrationMetropolis();
-
-  // Overridden: binary/probit columns have sigma and S fixed at 1 rather
-  // than estimated, so they contribute fewer free parameters per cluster/
-  // batch than a continuous column does. See the .cpp for the derivation,
-  // and an important caveat about what observed_likelihood represents
-  // (the augmented-data likelihood, not the true marginal p(y|theta))
-  // whenever any column is binary.
-  void calcBIC();
+  void sScaleConcentrationMetropolis() override;
 
 };
 

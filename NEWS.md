@@ -128,6 +128,17 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   11, feature 1 were both `"111"`). The `Dimension`, `Batch` and `Cluster` columns, which
   the plotting functions use, were always right. Names are unchanged below 10; from 10
   the indices are separated by `"_"`.
+* The BIC is computed once, in the base sampler, from per-component and per-batch
+  parameter counts that each model sets in its constructor. Four near-identical
+  `calcBIC()` methods and the members that shadowed the counts are gone; the values
+  are unchanged.
+* The batch-scale update of `MVN` and `MVT` rejects a proposal whose covariance fails to
+  invert, as `MVN_LKJ` and `MVN_MIXED` already did, instead of stopping the chain with
+  an error.
+* A C++ unit test of `sampleMPrior()` looped forever when `test-cpp.R` ran in a fresh R
+  session: it drew random numbers without loading R's RNG state, which is all zeros
+  until first use, so `randn()` never left its rejection loop. Earlier test files had
+  always seeded the RNG first. The test now loads the state with `Rcpp::RNGScope`.
 * New golden fixtures (`tests/testthat/test-golden-extended.R`) pin, for every model
   type, GP and global weights, sampled GP hyperparameters, the interaction term, fixed
   `lambda_2` and `rho`, missing entries, no auto-tuning, continuation and prediction of a

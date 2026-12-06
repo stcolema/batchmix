@@ -43,6 +43,14 @@ _fixed) {
 
   eta = _eta;
 
+  // Per occupied component: 1 (weight) + P (mean) + P*(P+1)/2 (covariance,
+  // via the R/sigma decomposition: P*(P-1)/2 free off-diagonal entries of R
+  // plus P entries of sigma, the same count as a general covariance matrix,
+  // since (R, sigma) is a bijective reparameterisation of it). Per batch: a
+  // shift and a scale vector.
+  n_param_cluster = 1 + P + P * (P + 1) * 0.5;
+  n_param_batch = 2 * P;
+
   // Empirical-Bayes prior hyperparameters below need a finite matrix -
   // mean()/cov() do not skip NaN - so use a column-mean-imputed copy for
   // this one-off calculation only. It has no bearing on the actual
@@ -400,17 +408,6 @@ arma::vec mvnSamplerSeparationStrategy::itemLogLikelihood(arma::vec x, arma::uwo
   }
   
   return(ll);
-};
-
-void mvnSamplerSeparationStrategy::calcBIC(){
-
-  // Each occupied component has a weight, a mean vector and a symmetric
-  // covariance matrix (via its R/sigma decomposition); each batch has a
-  // shift vector and a scale vector. structuralExtraBICParams() adds the
-  // interaction term's and/or the batch-specific weight prior's extra
-  // parameters when either is enabled (0 in the default configuration).
-  BIC = 2 * observed_likelihood - (n_param_cluster * K_occ + n_param_batch * B + structuralExtraBICParams()) * std::log(N);
-
 };
 
 double mvnSamplerSeparationStrategy::groupLikelihood(arma::uvec inds,
@@ -971,7 +968,6 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
     proposed_model_score = 0.0, 
     acceptance_prob = 0.0, 
     current_model_score = 0.0, 
-    proposed_sigma_log_det = 0.0,
     proposed_cov_log_det = 0.0;
   
   arma::vec sigma_proposed(P), proposed_cov_comb_log_det(B);
@@ -1055,7 +1051,6 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
         continue;
       }
 
-      proposed_sigma_log_det = arma::log_det(sigma_mat_proposed).real();
       proposed_cov_log_det = arma::log_det(proposed_cov).real();
       for(arma::uword b = 0; b < B; b++) {
         proposed_cov_comb_log_det(b) = arma::log_det(proposed_cov_comb.slice(b)).real();
@@ -1100,7 +1095,6 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
       if(!cov_ok) {
         continue;
       }
-      proposed_sigma_log_det = arma::log_det(sigma_mat_proposed).real();
       proposed_cov_log_det = arma::log_det(proposed_cov).real();
 
       for(arma::uword b = 0; b < B; b++) {

@@ -359,18 +359,6 @@ arma::vec mvnSampler::itemLogLikelihood(arma::vec x, arma::uword b) {
   return(ll);
 };
 
-void mvnSampler::calcBIC(){
-
-  // Each occupied component has a weight, a mean vector and a symmetric
-  // covariance matrix; each batch has a shift vector and a scale vector.
-  // Empty components contribute no parameters, hence K_occ rather than K.
-  // structuralExtraBICParams() adds the interaction term's and/or the
-  // batch-specific weight prior's extra parameters when either is enabled
-  // (both are no-ops, i.e. contribute 0, in the default configuration).
-  BIC = 2 * observed_likelihood - (n_param_cluster * K_occ + n_param_batch * B + structuralExtraBICParams()) * std::log(N);
-
-};
-
 double mvnSampler::groupLikelihood(arma::uvec inds,
                                arma::uvec group_inds,
                                arma::vec cov_det,
@@ -530,12 +518,23 @@ void mvnSampler::batchScaleMetropolis() {
     }
     
     proposed_cov_comb = cov;
+    // Inflating the diagonal of a PD matrix keeps it PD in exact arithmetic,
+    // but cov.slice(k) can sit near the edge of the PD cone numerically. A
+    // failed inversion rejects the proposal rather than aborting the chain,
+    // as in mvnSamplerSeparationStrategy::batchScaleMetropolis().
+    bool cov_ok = true;
     for(uword k = 0; k < K; k++) {
       for(uword p = 0; p < P; p++) {
         proposed_cov_comb.slice(k)(p, p) *= S_proposed(p);
       }
       proposed_cov_comb_log_det(k) = log_det(proposed_cov_comb.slice(k)).real();
-      proposed_cov_comb_inv.slice(k) = inv_sympd(proposed_cov_comb.slice(k));
+      cov_ok = arma::inv_sympd(proposed_cov_comb_inv.slice(k), proposed_cov_comb.slice(k));
+      if(!cov_ok) {
+        break;
+      }
+    }
+    if(!cov_ok) {
+      continue;
     }
     
     proposed_model_score += sLogKernel(b, 

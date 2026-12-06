@@ -54,6 +54,8 @@ mvtSampler::mvtSampler(
   _sample_s_scale
 ) {
   
+  // Per occupied component: a weight, a mean, a covariance and the degrees
+  // of freedom; per batch: a shift and a scale vector.
   n_param_cluster = 2 + P + P * (P + 1) * 0.5;
   n_param_batch = 2 * P;
   
@@ -193,17 +195,6 @@ arma::vec mvtSampler::itemLogLikelihood(arma::vec x, arma::uword b) {
   }
   
   return(ll);
-};
-
-void mvtSampler::calcBIC(){
-
-  // Each occupied component has a weight, a mean vector, a symmetric
-  // covariance matrix and a degrees-of-freedom parameter; each batch has a
-  // shift vector and a scale vector. structuralExtraBICParams() adds the
-  // interaction term's and/or the batch-specific weight prior's extra
-  // parameters when either is enabled (0 in the default configuration).
-  BIC = 2 * observed_likelihood - (n_param_cluster * K_occ + n_param_batch * B + structuralExtraBICParams()) * std::log(N);
-
 };
 
 double mvtSampler::clusterLikelihood(

@@ -63,9 +63,6 @@ public:
   // only how tightly batches concentrate around it (larger rho = tighter).
   bool sample_s_scale = false;
 
-  arma::uword n_param_cluster = 0,
-    n_param_batch = 0;
-
   double kappa = 0.01,
     nu = 0.0,
     // Hyperparameters for the batch mean
@@ -218,7 +215,6 @@ public:
   // Mixture specific functions
   virtual void metropolisStep() override;
   virtual void sampleFromPriors() override;
-  virtual void calcBIC() override;
   virtual arma::vec itemLogLikelihood(arma::vec x, arma::uword b) override;
 
 };

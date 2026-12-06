@@ -321,8 +321,8 @@ void sampler::sampleTauInteractionPosterior() {
   }
 };
 
-// See the header comment: extra free parameters (beyond a concrete
-// calcBIC()'s baseline "K_occ cluster blocks + B batch blocks" count) from
+// See the header comment: extra free parameters (beyond calcBIC()'s
+// baseline "K_occ cluster blocks + B batch blocks" count) from
 // the opt-in interaction term and/or batch-specific weight prior.
 double sampler::structuralExtraBICParams() const {
   double extra = 0.0;
@@ -335,8 +335,8 @@ double sampler::structuralExtraBICParams() const {
   }
 
   if (weight_prior_type > 0 && K_occ > 0) {
-    // Each concrete calcBIC() bakes in one weight parameter per occupied
-    // component (K_occ, via its "1 +" cluster-block term), i.e. a single
+    // calcBIC()'s baseline counts one weight parameter per occupied
+    // component (K_occ, via the "1 +" in n_param_cluster), i.e. a single
     // shared weight vector. Under a batch-specific weight prior there is
     // instead a full (K_occ - 1)-free-coordinate simplex per batch, plus
     // the hierarchical prior's own hyperparameters.
@@ -995,3 +995,8 @@ void sampler::gpHyperparameterMetropolis() {
     gp_hyperparameter_count++;
   }
 };
+
+void sampler::calcBIC() {
+  BIC = 2 * observed_likelihood
+    - (n_param_cluster * K_occ + n_param_batch * B + structuralExtraBICParams()) * std::log(N);
+}
