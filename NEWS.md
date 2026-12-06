@@ -2,9 +2,30 @@
 
 ## Vignettes
 
-* `batchmix_workflow` now covers the posterior draws (`as_draws()`), model comparison with `pointwiseLogLik()` and
-  `loo`, parallel chains (`n_cores`) and the corrected Rhat/ESS, and has a table of the names shared with `mdir`
-  and the differences that remain.
+* All four vignettes are rewritten around a realistic simulated design each, with learning aims up front, the
+  simulation code in an appendix, inline numbers taken from the fit, and colour-blind-safe (Okabe-Ito) figures.
+  * `batchmix_workflow` follows the Bayesian workflow end to end: prior predictive check, convergence (and
+    continuing chains that have not converged), what the data identify (batch-shift contrasts, not levels),
+    posterior predictive checks by batch, calibration of allocation probabilities, prior sensitivity, and
+    comparison with the global weight prior using `loo`.
+  * `batch_weight_priors` compares the three weight priors on data whose class prevalence drifts over time,
+    reports that the Gaussian-process prior has not converged at the run length used, and checks the weights with
+    a predictive check on an observable proportion.
+  * `covariance_models` covers choosing the number of clusters (overfitted mixture, BICM, `loo`), heavy tails
+    (`MVT` against `MVN`) and correlations (`MVN_LKJ`), and shows that only within-batch covariances are
+    identified: the batch-free correlations and the spread of the batch-corrected data depend on the prior on
+    the batch scales.
+  * `probit_missing_censored` uses binary calls, a detection limit and missing entries together, reports
+    correlations with posterior intervals, and shows the bias from treating censored values as observed.
+* The table of names shared with `mdir` has moved from `batchmix_workflow` to the README.
+
+## Fixes
+
+* `plotLikelihoods()` gains `burn`, which drops the burn-in iterations so the y-axis shows the variation that
+  matters for judging mixing (`+ xlim()` hid them but kept their range).
+* `collectAcceptanceRates()` (and so `plotAcceptanceRates()`) reported a `gp_hyperparameter` rate of 0 for every
+  fit with batch-specific weights. It now reports the rate only when the Gaussian-process hyperparameters were
+  sampled.
 
 ## Fixes from a second adversarial review: prediction and continuation
 

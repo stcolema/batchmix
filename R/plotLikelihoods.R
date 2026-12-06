@@ -7,6 +7,8 @@
 #' to ``'complete_likelihood'``.
 #' @param colour_by_chain Logical indcating if plots should be coloured by chain
 #' or all the same colour. Defaults to ``TRUE``.
+#' @param burn Iterations up to and including ``burn`` are left out, so that the
+#' y-axis shows the variation after burn-in. Defaults to ``0`` (all iterations).
 #' @return A ggplot2 object. Line plot of likelihood across iteration.
 #' @importFrom ggplot2 ggplot aes geom_line
 #' @export
@@ -43,7 +45,8 @@
 #'
 plotLikelihoods <- function(mcmc_outputs,
                             choice = "complete_likelihood",
-                            colour_by_chain = TRUE) {
+                            colour_by_chain = TRUE,
+                            burn = 0) {
   lkl_lst <- lapply(mcmc_outputs, getLikelihood, choice)
 
   n_chains <- length(lkl_lst)
@@ -53,6 +56,7 @@ plotLikelihoods <- function(mcmc_outputs,
 
   lkl_df <- do.call(rbind, lkl_lst)
   lkl_df$Chain <- factor(lkl_df$Chain)
+  lkl_df <- lkl_df[lkl_df$iteration > burn, , drop = FALSE]
 
   if (colour_by_chain) {
     p <- ggplot2::ggplot(

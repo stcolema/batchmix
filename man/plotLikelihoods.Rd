@@ -7,7 +7,8 @@
 plotLikelihoods(
   mcmc_outputs,
   choice = "complete_likelihood",
-  colour_by_chain = TRUE
+  colour_by_chain = TRUE,
+  burn = 0
 )
 }
 \arguments{
@@ -19,6 +20,9 @@ to ``'complete_likelihood'``.}
 
 \item{colour_by_chain}{Logical indcating if plots should be coloured by chain
 or all the same colour. Defaults to ``TRUE``.}
+
+\item{burn}{Iterations up to and including ``burn`` are left out, so that the
+y-axis shows the variation after burn-in. Defaults to ``0`` (all iterations).}
 }
 \value{
 A ggplot2 object. Line plot of likelihood across iteration.

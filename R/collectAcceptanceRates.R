@@ -98,7 +98,11 @@ collectAcceptanceRates <- function(samples) {
     eta_rate <- matrix(samples$eta_acceptance_rate, nrow = 1)
     colnames(eta_rate) <- paste0("eta_", seq_len(ncol(eta_rate)))
     output_df <- cbind(output_df, eta_rate)
-    if (!is.null(samples$gp_hyperparameter_acceptance_rate)) {
+    # The sampler stores this rate (as 0) for every batch-specific weight
+    # prior; it only means something when GP hyperparameters were sampled.
+    gp_hyper_sampled <- identical(samples$batch_weight_prior, "gp") &&
+      isTRUE(samples$sample_gp_hyperparameters)
+    if (gp_hyper_sampled && !is.null(samples$gp_hyperparameter_acceptance_rate)) {
       output_df$gp_hyperparameter <- samples$gp_hyperparameter_acceptance_rate
     }
   }

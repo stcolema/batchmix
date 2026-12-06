@@ -1,768 +1,517 @@
 ---
-title: "Getting started: an end-to-end batchmix workflow"
-author: "batchmix"
+title: "Getting started: a Bayesian workflow with batchmix"
 output: rmarkdown::html_vignette
 description: |
-  A complete, self-contained batchmix analysis: simulate data with a known
-  batch effect, check the model's priors before fitting, fit and diagnose
-  multiple MCMC chains, check the fitted model's predictions, and verify
-  that both the clustering and the batch correction recovered the truth.
+  An end-to-end analysis of multi-batch data with uneven batch sizes,
+  batch-specific class composition, correlated features, missing values and
+  a few labelled items: prior and posterior predictive checks, convergence
+  diagnostics, what the data identify, uncertainty in the results, prior
+  sensitivity and model comparison.
 vignette: >
-  %\VignetteIndexEntry{Getting started: an end-to-end batchmix workflow}
+  %\VignetteIndexEntry{Getting started: a Bayesian workflow with batchmix}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 4.5)
-set.seed(1)
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE, comment = "#>",
+  fig.width = 7, fig.height = 4, out.width = "100%"
+)
 ```
 
-## Introduction
+batchmix fits a mixture model in which each batch shifts and inflates the
+measurements of every class. It infers the classes and the batch effects
+together, so a batch whose composition differs from the others is not
+mistaken for a batch effect. This vignette runs one analysis from start to
+finish. By the end you should be able to:
 
-Fitting a model and reading off a point estimate of the clustering is only
-the middle of a Bayesian analysis. This vignette works through the full
-loop on a single simulated dataset:
+1. check that the priors generate plausible data before fitting;
+2. fit several chains and decide whether to trust them;
+3. tell which outputs the data identify and which the prior sets;
+4. check the fit against the data, batch by batch;
+5. report classes, batch effects and class proportions with their
+   uncertainty;
+6. compare models.
 
-1. **Simulate** data with a known, deliberately visible batch effect, so
-   every later step can be checked against ground truth.
-2. **Prior predictive check**: before the model sees the real
-   clustering/batch structure, do datasets simulated from its priors alone
-   resemble plausible data?
-3. **Fit** several independent MCMC chains.
-4. **MCMC diagnostics**: acceptance rates, likelihood traces, and
-   rank-normalized split-\(\hat{R}\)/effective sample size across chains,
-   checked before the chains are trusted.
-5. **Posterior predictive check**: does the fitted model reproduce the
-   features of the observed data, overall and for the per-batch statistics
-   the batch correction is meant to equalise?
-6. **Point estimate and parameter recovery**: does the fitted model recover
-   the cluster means and batch effects used to generate the data?
-7. **Did the batch correction work?**: comparing the model's inferred
-   batch-corrected data against the simulator's batch-free ground truth.
-8. **Posterior draws**: the same fit as a `posterior` draws array, for
-   `posterior`/`bayesplot` summaries and diagnostics.
-9. **Model comparison**: pointwise log-likelihoods for `loo`/`waic`, and
-   `calcBICM()`.
+The other vignettes take up particular choices: how class proportions vary
+across batches (`batch_weight_priors`), the cluster density and number of
+clusters (`covariance_models`), and binary or censored measurements
+(`probit_missing_censored`).
 
-Steps 2 and 5 are standard Bayesian workflow, not specific to this
-package: Gelman, Carlin, Stern, Dunson, Vehtari & Rubin (2013), *Bayesian
-Data Analysis*, 3rd ed. ("BDA3"), devote Chapter 6 to this pair of checks;
-Gelman, Vehtari, Simpson, Margossian, Carpenter, Yao, Kennedy, Gabry,
-Bürkner & Modrák (2020), "Bayesian Workflow" (arXiv:2011.01808), Section 2,
-frame both as the two ends of the modelling loop - simulate before
-fitting, criticise after. Step 5 matters particularly here because a batch
-effect is an unobservable confound by construction: real data has no
-batch-free ground truth to check the correction against directly, so
-predictive checks are among the few tools available for detecting a
-correction that is systematically wrong.
-
-```{r libraries, message=FALSE}
+```{r libraries, message = FALSE}
 library(batchmix)
 library(ggplot2)
+
+# Okabe-Ito colours stay distinct under the common colour-vision deficiencies.
+# batchmix's own plots use these options too.
+okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#0072B2", "#D55E00", "#CC79A7", "#000000")
+options(ggplot2.discrete.colour = okabe_ito, ggplot2.discrete.fill = okabe_ito)
+theme_set(theme_minimal(base_size = 11))
 ```
 
-## What is different in this release
+## The data
 
-This release changes defaults and results, so an analysis run with an
-earlier version will not reproduce; the notice printed by `library(batchmix)`
-lists the same items. In brief:
+```{r simulate, ref.label = "simulation", include = FALSE}
+```
 
-- **Partial pooling is on by default.** Each batch has its own mixture
-  weights, drawn exchangeably around an estimated population composition
-  (`batch_weight_prior = "partial_pooling"`; with a single batch there is
-  nothing to pool across and `"global"` is used), and the *concentration* of
-  the batch-scale prior is estimated rather than fixed
-  (`sample_s_scale = TRUE`). Batches with little data are therefore shrunk
-  towards the others, and how strongly is learnt from the data. The
-  population mean of the batch-shift prior was already estimated (`m_scale =
-  NULL`). To recover the earlier fixed-hyperparameter model use
-  `batch_weight_prior = "global", sample_s_scale = FALSE`. The
-  `batch_weight_priors` vignette compares the weight priors in detail.
-- **`alpha`/`concentration` no longer regularise the weights** under partial
-  pooling; they only matter for `"global"` (and for the starting labels from
-  `generateInitialLabels()`). Surplus components are still largely emptied,
-  because the default `pp_mu_prior_sd = 10` on the logits is diffuse
-  enough to act like a sparse Dirichlet (a simulation with 3 true clusters
-  and `K_max = 8` kept about 3.8 components occupied, against 4.1 under the
-  old global default). That is an empirical property, not a guarantee, it
-  depends on `K_max`, and a much sharper `pp_mu_prior_sd` (1 gave 7.9
-  occupied) removes it, so keep the default unless you also choose `K_max`
-  close to the number of clusters you expect.
-- **`batch_corrected_data` / `inferred_dataset`** are now the posterior mean
-  of each item's batch-free signal, the exact inverse of the fitted batch
-  model, and therefore shrunk towards the item's cluster mean (Step 8).
-- **Sampler fixes change fixed-seed output**: the proposal-window
-  auto-tuning previously moved several windows the wrong way,
-  `mu_proposal_window` is now in units of each cluster's spread, and the
-  `MVN_LKJ`/`MVN_MIXED` prior on the marginal standard deviations was
-  mis-specified (see `NEWS.md`).
-- **Model comparison** should use `calcBICM()` (Raftery et al.'s 2007 BICM,
-  estimated from the mean and variance of the retained log-likelihoods), not
-  the per-iteration `BIC` trace, which uses a single posterior draw. Earlier
-  versions of `calcBICM()` returned the BIC at the best retained draw.
-- **Diagnostics follow `posterior` and Stan.** `rankNormalizedRhat()` (and so
-  `assessConvergence()` and the report printed by `fitBatchMix()`) had four
-  departures from the published estimators, in the rank normalisation, the tail
-  ESS, and the ESS estimator's final-term and lower-bound corrections. Rhat and
-  ESS reported by earlier versions are not comparable and should be recomputed.
-  `as_draws()` hands a fit to `posterior`, whose `rhat()` and `ess_bulk()` agree
-  with the package's own (Step 9).
-- **`pointwiseLogLik()`** gives the draws x items log-likelihood that `loo::loo()`
-  and `loo::waic()` take, with the allocation summed out (Step 10).
-- **`n_cores`** runs chains in parallel in `fitBatchMix()` and `continueChains()`;
-  the default is one core.
-- **Arguments are named as in `mdir`.** `n_iter`, `K_max`, `control` and `thin` mean
-  the same in both packages; `simulatePriorPredictive(K = )` is now `K_max`. The
-  table at the end of the vignette lists what is shared and what still differs.
-- **Exports are explicit**: only documented functions are attached by
-  `library(batchmix)`; internal helpers are no longer visible.
-- **`salso` is no longer needed**: unsupervised point estimates use
-  `minVI()` on the posterior similarity matrix, which needs the `N x N`
-  matrix in memory.
+The data are simulated so that every result can be checked; the code is in
+the appendix. They have what real multi-batch data usually have:
 
-## 1. Simulate data with a known batch effect
+- `X`: `r nrow(X)` items by `r ncol(X)` correlated features, with
+  `r round(100 * mean(is.na(X)))`% of entries missing;
+- `batch`: six batches of `r min(table(batch))` to `r max(table(batch))`
+  items, each with its own shift and variance inflation in every feature;
+- `known_class`: the class of `r sum(!is.na(known_class))` items (about
+  10%), `NA` for the rest.
 
-`generateBatchData()` returns both the `observed_data` (what would be
-measured, batch effect included) and the `corrected_data` (the same
-draws with the batch effect never applied) for the same items - this is
-what makes it possible to check, on this simulation, whether a fitted
-model's batch correction recovers the right thing, rather than just
-producing *some* transformation of the data.
+```{r rawData, warning = FALSE, fig.cap = "The six batches sit in different places. Part of that is the batch effect and part is composition."}
+raw_df <- data.frame(X1 = X[, 1], X2 = X[, 2], batch = factor(batch))
 
-```{r dataGen}
-N <- 400
-P <- 2
+ggplot(raw_df, aes(X1, X2, colour = batch)) +
+  geom_point(alpha = 0.6, size = 1) +
+  labs(x = "Feature 1", y = "Feature 2", colour = "Batch")
+```
+
+The labelled items show why centring each batch would be the wrong fix: the
+batches differ in composition, so part of each batch's mean is biology.
+
+```{r composition}
+table(batch = batch, class = known_class)
+```
+
+batchmix needs two more inputs. `fixed` marks the items whose label is
+known; `initial_labels` holds those labels and a random start for the rest.
+
+```{r inputs}
 K <- 3
-B <- 5
-
-group_means <- c(0, 5, 10)
-group_sds <- rep(1, K)
-
-# A deliberately obvious batch effect: shifts of very different sizes, and
-# scales further from 1 than would be typical in practice, so that its
-# effect on the raw data is unambiguous in the plots below. (The model's
-# batch scale has support (1, Inf), so generateBatchData() requires
-# batch_scale >= 1 too.)
-batch_shift <- c(-4, -2, 0, 2, 4)
-batch_scale <- c(1.0, 1.3, 1.6, 2.0, 2.6)
-
-group_weights <- rep(1 / K, K)
-batch_weights <- rep(1 / B, B)
-
-my_data <- generateBatchData(
-  N, P,
-  group_means, group_sds,
-  batch_shift, batch_scale,
-  group_weights, batch_weights,
-  type = "MVN"
-)
-
-X <- my_data$observed_data
-X_true <- my_data$corrected_data
-true_labels <- my_data$group_IDs
-batch_vec <- my_data$batch_IDs
-fixed <- my_data$fixed
+B <- length(unique(batch))
+fixed <- as.integer(!is.na(known_class))
+initial_labels <- generateInitialLabels(alpha = 1, K = K, fixed = fixed, labels = known_class)
 ```
 
-`fixed` marks which items have an observed label (this simulation labels
-about 20% of items, `frac_known` in `generateBatchData()`); the rest are
-what the model has to cluster.
+## 1. Prior predictive check
 
-## 2. Confirm the batch effect is present
+Before fitting, simulate datasets from the priors alone and compare them
+with the data. The priors are centred and scaled on `X`, so the question is
+whether the spread they allow is plausible, not whether they match the data.
 
-Before fitting anything, look at the raw data. Colouring the *same*
-`observed_data` by batch and then by true group shows whether the batch
-effect is visible at all, and whether it is large enough to matter relative
-to the group structure; colouring the batch-free `corrected_data` by group
-shows what the data would look like if the batch effect were successfully
-removed - the target the model fit is aiming for.
-
-```{r batchEffectViz}
-plot_df <- data.frame(
-  X1 = X[, 1], X2 = X[, 2],
-  X1_true = X_true[, 1], X2_true = X_true[, 2],
-  batch = factor(batch_vec),
-  group = factor(true_labels)
-)
-
-# Observed data, coloured by batch: if there were no batch effect, batches
-# would be scattered on top of each other rather than forming separated
-# clouds.
-ggplot(plot_df, aes(X1, X2, colour = batch)) +
-  geom_point(alpha = 0.7) +
-  labs(title = "Observed data, coloured by batch", subtitle = "Batches visibly offset/rescaled: the batch effect is present") +
-  theme_minimal()
-
-# The same observed data, coloured by the true group instead: batch noise
-# makes the group structure noisier/harder to see than in the corrected
-# data below.
-ggplot(plot_df, aes(X1, X2, colour = group)) +
-  geom_point(alpha = 0.7) +
-  labs(title = "Observed data, coloured by true group", subtitle = "Batch effect blurs the group separation") +
-  theme_minimal()
-
-# The batch-free ground truth: what a perfect batch correction would recover.
-ggplot(plot_df, aes(X1_true, X2_true, colour = group)) +
-  geom_point(alpha = 0.7) +
-  labs(title = "Batch-free ground truth (corrected_data), coloured by true group", subtitle = "Target for the batch-corrected posterior estimate") +
-  theme_minimal()
-```
-
-## 3. Prior predictive check
-
-Simulate datasets purely from the model's priors (empirical-Bayes priors
-centred/scaled from `X`'s own summary statistics, exactly as the real
-fit's constructor computes them - see `?simulatePriorPredictive`) and look
-at whether they resemble the kind of data expected here. This is
-deliberately done at the *default* model - partial pooling of the batch
-weights and of the batch-scale concentration, and a sampled batch-shift
-scale, exactly what every call to `fitBatchMix()`/`runBatchMix()` uses
-unless overridden - since that is what is being checked.
-
-```{r priorPC}
-prior_sims <- simulatePriorPredictive(
-  X, batch_vec,
-  K_max = K, type = "MVN",
-  n_datasets = 30
-)
-
+```{r priorPC, warning = FALSE, fig.cap = "Prior predictive check, feature 1. The prior generates data (blue) far more spread out than the observed data (black)."}
+prior_sims <- simulatePriorPredictive(X, batch, K_max = K, type = "MVN", n_datasets = 50)
 plotPredictiveCheck(X, prior_sims, style = "density", column = 1)
 ```
 
-The observed density (black) should sit comfortably *inside* the envelope
-of prior-simulated densities (blue) - not because the prior should match
-the data closely (it has not seen the clustering yet, so it should not),
-but because the *scale* of variation it is prepared to generate should be
-plausible for data of this kind. A prior predictive envelope that is
-wildly wider or narrower than anything like the observed data is a sign to
-reconsider the prior (or its hyperparameters, e.g. `rho`/`theta` and
-`s_scale_shape`/`s_scale_rate` for the batch scale, `m_scale` for the batch
-shift, `pp_mu_prior_sd`/`pp_tau2_shape`/`pp_tau2_rate` for the batch
-weights) before ever looking at a fit. Note that the default partial-pooling
-prior on the weights is deliberately diffuse (`pp_mu_prior_sd = 10` on the
-logit scale): a priori a batch's weights can be close to degenerate, and
-it is the data that pull them back.
+The prior is diffuse: the medians of the replicated datasets range from
+`r round(min(sapply(prior_sims, function(r) median(r$X[, 1]))))` to
+`r round(max(sapply(prior_sims, function(r) median(r$X[, 1]))))`, against
+observed values between `r round(min(X[, 1], na.rm = TRUE), 1)` and
+`r round(max(X[, 1], na.rm = TRUE), 1)`. It is centred on the data and rules
+out nothing plausible, and with hundreds of items per class the data
+dominate it, so this is acceptable. The check matters most for the priors
+you can change: if the batch shifts or scales it generates were implausible
+for your assay, adjust `m_scale` or `rho` and `theta` (`?runBatchMix`) before
+fitting.
 
-A scalar summary makes the same check quantitative - the classical
-prior/posterior predictive check (BDA3 Eq. 6.9): compute a test statistic
-on the observed data and on every replicate, and see where the observed
-value falls in the replicated distribution.
+## 2. Fit several chains
 
-```{r priorPCStat}
-plotPredictiveCheck(X, prior_sims,
-  style = "statistic", column = 1,
-  statistic = stats::sd, statistic_name = "SD(column 1)"
+```{r fit}
+n_iter <- 3000
+
+fit <- fitBatchMix(
+  X,
+  n_chains = 4, n_iter = n_iter, thin = 10,
+  batch_vec = batch, type = "MVN", K_max = K,
+  initial_labels = initial_labels, fixed = fixed,
+  verbose = FALSE
 )
 ```
 
-## 4. Fit multiple chains
+`fitBatchMix()` runs independent chains. One chain cannot reveal that it is
+stuck; four that disagree can. The defaults let each batch have its own
+class proportions, pooled towards a shared composition, and adapt the
+proposal windows during the first `control$n_burn` iterations
+(`?batchmixControl`). Missing entries are imputed inside the sampler at
+every iteration. Pass `n_cores` to run the chains in parallel.
 
-Several independent chains are run so that they can be checked against
-each other (Step 5) - a single chain can look perfectly converged and
-still be wrong if it is stuck in a poor part of the space, which is a real
-risk for mixture models specifically (see `?generateInitialLabels`).
-`auto_tune = TRUE` (the default, bundled with the other sampler-tuning
-settings into `control` - see `?batchmixControl`) adapts every
-Metropolis-Hastings proposal window automatically during burn-in, rather
-than requiring hand-tuned windows up front.
+## 3. Diagnose the chains
 
-```{r fitBatchMix}
-n_iter <- 2000
-thin <- 20
-n_chains <- 4
-
-# `alpha` here only builds the starting labels: under the default partial
-# pooling the mixture weights have no Dirichlet(alpha) prior.
-alpha <- 1
-initial_labels <- generateInitialLabels(alpha, K, fixed, true_labels)
-
-mcmc_output <- fitBatchMix(
-  X, n_chains, n_iter, thin, batch_vec, "MVN",
-  initial_labels = initial_labels,
-  fixed = fixed
-)
-```
-
-This fit uses the defaults described above: partial pooling of the batch
-weights (`batch_weight_prior = "partial_pooling"`) and of the batch-scale
-concentration (`sample_s_scale = TRUE`). Pass `batch_weight_prior =
-"global", sample_s_scale = FALSE` to `fitBatchMix()` for the earlier
-fixed-hyperparameter model.
-
-`fitBatchMix()` returns a `batchmix_fit_list` and, since `n_chains >= 2`,
-has already computed the cross-chain convergence diagnostics used in Step
-5 below (shown above in the message, and reachable at any time by printing
-the fit itself):
+Printing the fit reports the rank-normalised split-$\hat{R}$ and effective
+sample sizes (Vehtari et al., 2021) of the complete-data log-likelihood.
+This quantity does not depend on how the clusters are numbered, so label
+switching cannot inflate it.
 
 ```{r printFit}
-mcmc_output
+fit
 ```
 
-## 5. MCMC diagnostics
+$\hat{R}$ should be below about 1.01, with a few hundred effective draws.
+Here $\hat{R}$ is `r round(attr(fit, "convergence")$rhat, 3)` and the bulk
+ESS `r round(attr(fit, "convergence")$ess_bulk)`: the chains agree roughly
+but have not run long enough. `continueChains()` resumes each chain where
+it stopped:
 
-**Acceptance rates.** Metropolis-Hastings proposals accepted far too often
-(close to 1) or almost never (close to 0) both indicate a poorly-tuned
-chain that is not exploring properly; `auto_tune` aims most blocks at
-~0.234-0.44 automatically, but it is still worth checking nothing pinned
-at an extreme.
-
-```{r plotAcceptanceRatesEarly}
-plotAcceptanceRates(mcmc_output)
+```{r continue}
+fit <- continueChains(fit, X, fixed, batch, n_iter = n_iter)
+fit
+burn <- fit[[1]]$n_iter / 2
 ```
 
-**Likelihood traces.** `complete_likelihood` (label-dependent, most
-relevant to the clustering itself) and `observed_likelihood` (label-free,
-more relevant to density estimation) should each look like they have
-settled down to fluctuating around a stable level, with the chains
-agreeing with each other, not still trending or visibly separated.
+Had $\hat{R}$ stayed high as the chains grew, they would have settled in
+different modes; then more chains, not longer ones, are the remedy. The
+traces should overlap with no trend, and the acceptance rates should not sit
+near 0 or 1.
 
-```{r likelihood}
-plotLikelihoods(mcmc_output)
+```{r traces, fig.cap = "Log-likelihood traces after burn-in. The four chains overlap, with no trend."}
+plotLikelihoods(fit, burn = burn) + labs(x = "Iteration", y = "Complete-data log-likelihood")
 ```
 
-**Multi-chain agreement (\(\hat{R}\)).** A visual check is a good start
-but is easy to be fooled by. The report printed above already gives the
-quantitative check: rank-normalized, folded, split-\(\hat{R}\) (Vehtari,
-Gelman, Simpson, Carpenter & Bürkner, 2021, *Bayesian Analysis* 16(2)) -
-the diagnostic that superseded the classical Gelman & Rubin (1992)
-potential scale reduction factor, because the classical version can fail
-to catch chains that agree on location but disagree on scale, or in the
-tails. It is computed on the **complete-data log-likelihood trace**, not
-raw parameters like `batch_shift`, because mixture models are only
-identified up to a permutation of the cluster labels - a naive
-\(\hat{R}\) on a raw parameter would confuse harmless label-switching
-between chains with genuine non-convergence (see `?assessConvergence`).
-Values close to 1 (rule of thumb: below ~1.01) indicate the chains agree;
-values well above 1 mean at least one chain has not converged to the same
-place as the others.
-
-If that looks bad - trending likelihoods, \(\hat{R}\) well above 1.01, or
-acceptance rates stuck near 0 or 1 - simply running longer is often *not*
-enough by itself: with well-separated clusters, a chain that starts from a
-poor random partition can get stuck in a persistently worse-fitting local
-optimum that single-site Metropolis-Hastings essentially never escapes, no
-matter how long it runs (a high \(\hat{R}\) that does not improve with a
-longer chain is the signature of this). `runBatchMix()`/`fitBatchMix()`
-mitigate this automatically for a fully unsupervised fit by seeding from a
-k-means partition of the data instead of a random draw; here the fit is
-semi-supervised, so the labelled points already anchor cluster identity
-and this failure mode is much less likely, but it is still worth
-increasing `n_chains` (more chances at least one lands well) as well as
-chain length. When it *is* just a matter of needing more samples, extend
-every chain with `continueChains()`, which picks up exactly where each
-chain left off and recomputes convergence on the extended chains:
-
-```{r continueChains}
-n_iter_new <- 4000
-max_extra_rounds <- 3
-round_i <- 0
-
-new_output <- continueChains(
-  mcmc_output, X, fixed, batch_vec, n_iter_new,
-  keep_old_samples = TRUE
-)
-
-# Actually do what the advice above says, rather than just asserting it:
-# keep extending every chain until Rhat is comfortable or a bounded number
-# of extra rounds have been tried (a real analysis would not bound this,
-# but an unbounded loop is unsuitable for a vignette that has to finish
-# building in reasonable time). Each round is wrapped in tryCatch(): an
-# extremely long-running chain can occasionally hit a numerically singular
-# covariance update (a rare edge case, not the usual outcome) - if that
-# happens, this stops the loop and keeps the last successful state rather
-# than losing everything already sampled.
-extension_failed <- FALSE
-repeat {
-  if (attr(new_output, "convergence")$rhat <= 1.05 || round_i >= max_extra_rounds) {
-    break
-  }
-  next_output <- tryCatch(
-    continueChains(new_output, X, fixed, batch_vec, n_iter_new, keep_old_samples = TRUE),
-    error = function(e) {
-      message("continueChains() round ", round_i + 1, " failed (", conditionMessage(e), "); keeping the last successful state.")
-      NULL
-    }
-  )
-  if (is.null(next_output)) {
-    extension_failed <- TRUE
-    break
-  }
-  new_output <- next_output
-  round_i <- round_i + 1
-}
-
-new_output
+```{r acceptance, fig.height = 4.5, fig.cap = "Acceptance rates per parameter block and chain."}
+plotAcceptanceRates(fit) + coord_flip() + labs(x = NULL, y = "Acceptance rate")
 ```
 
-```{r continueChainsEcho, echo=FALSE}
-final_rhat <- attr(new_output, "convergence")$rhat
-final_chain_bic <- attr(new_output, "convergence")$chain_bic
-bic_spread <- diff(range(final_chain_bic))
+### What the data identify
+
+The likelihood is not the only quantity to check. `as_draws()` converts the
+fit to the format of the `posterior` package; here we use one random
+variable per parameter.
+
+```{r identification}
+draws <- posterior::as_draws_rvars(fit)
+shift <- draws$batch_shift # features x batches
+range(posterior::rhat(shift))
 ```
 
-The first `continueChains()` call above (2000 to 6000 total iterations)
-already ran unconditionally; the loop then attempted `r round_i`
-*additional* extension(s) beyond that because R&#770; was still above 1.05.
-`r if (extension_failed) "One further extension attempt hit a numerically singular covariance update partway through - a rare edge case in the underlying sampler, not the usual outcome - and was safely discarded by the tryCatch() above, keeping the chains at their last successful state rather than losing everything already sampled." else "No extension attempt failed."`
-R&#770; after all of this is `r round(final_rhat, 2)`. In real use, keep
-calling `continueChains()` (without the artificial round limit used here)
-until R&#770; is comfortably below ~1.01 before trusting any point
-estimate; this vignette stops early to keep its build time reasonable, and
-whatever value R&#770; has actually reached is what the rest of this
-section relies on - not an assumption that it has hit 1.
+These values are far above 1.01, yet nothing is wrong with the sampler.
+Adding a constant to every batch shift and subtracting it from every class
+mean leaves the likelihood unchanged, so the data cannot fix the overall
+level of the shifts; only the prior on the shifts pins it down, weakly, and
+each chain settles at a different level. Differences between batches are
+identified. Centre each feature's shifts on their mean across batches and
+the chains agree:
 
-If R&#770; is still above ~1.01 at this point, the per-chain mean BIC
-(`r round(final_chain_bic, 1)`, spread `r round(bic_spread, 1)`) is worth
-checking directly: R&#770; on the complete-data log-likelihood aggregates
-*all* chains' disagreement into a single number, whereas the per-chain BIC
-shows *which* chains disagree and by how much. A single point estimate
-below is only reasonable to trust here because `getBestChain()`
-specifically extracts the chain with the best BIC rather than pooling
-across chains that may not agree - it sidesteps the disagreement R&#770;
-is flagging rather than resolving it, which is a meaningfully weaker
-guarantee than "all chains agree" and is exactly why R&#770; is still
-reported rather than hidden once a best chain has been picked.
-
-The per-iteration `BIC` used above to rank chains plugs the log-likelihood
-at a single posterior draw into the BIC formula, so it is a trace, not a
-model-selection value: a posterior draw sits below the maximum-likelihood
-fit, which over-penalises complexity, and it is noisy. To compare models
-(e.g. different `K_max`, `type`, or weight prior) use `calcBICM()`, the BICM
-of Raftery et al. (2007): $2\hat\ell_{\max} - \hat d \log N$, where
-$\hat\ell_{\max} = \bar\ell + s^2_\ell$ and $\hat d = 2 s^2_\ell$ come from the
-mean and variance of the retained log-likelihoods, so the number of
-parameters is estimated rather than counted; `summary()` and
-`assessConvergence()` report it too. With missing, censored or binary data
-its likelihood includes the imputed/latent values, so do not compare it
-across models that differ in that respect (`?calcBICM`).
-
-## 6. Posterior predictive check
-
-Now simulate replicate datasets from the *fitted* posterior - each
-replicate uses one retained MCMC iteration's actual drawn cluster means,
-covariances, batch shifts/scales and cluster allocations (see
-`?simulatePosteriorPredictive`; no prior formula is re-derived here, so
-this cannot drift out of sync with the sampler itself). `getBestChain()`
-picks the chain with the best (highest post-burn-in mean) BIC rather than
-an arbitrary one - reasonable as a single representative chain even while
-R&#770; is not yet at 1, for the reason discussed just above (it sidesteps
-cross-chain disagreement rather than requiring it to be resolved first).
-
-```{r bestChain}
-mcmc_out <- getBestChain(new_output)
-summary(mcmc_out)
+```{r contrasts}
+contrast <- shift - posterior::rvar_apply(shift, 1, posterior::rvar_mean)
+range(posterior::rhat(contrast))
 ```
 
-```{r postPC}
-# mcmc_out$n_iter is the chain's own actual total iteration count, however
-# many continueChains() rounds it took above - using it here (rather than
-# a fixed n_iter + n_iter_new) stays correct regardless of how many rounds
-# that loop actually ran.
-burn <- floor(mcmc_out$n_iter / 2)
+$\hat{R}$ for the contrasts is at most
+`r round(max(posterior::rhat(contrast)), 2)`, against at least
+`r round(min(posterior::rhat(shift)), 2)` for the levels.
 
-post_sims <- simulatePosteriorPredictive(
-  mcmc_out, batch_vec,
-  n_draws = 30, burn = burn
-)
+The same argument applies to the batch scales. Multiplying every batch's
+scale for a feature by a constant and dividing the class variances by it
+changes nothing observable. Report batch effects as contrasts between
+batches, and treat the absolute level of a shift or a scale, and the
+quantities derived from it, as set by the prior. Section 6 shows what that
+means in practice.
 
+## 4. Posterior predictive checks
+
+Simulate replicate datasets from the fitted model, using draws from every
+chain, and compare them with the data.
+
+```{r postPC, warning = FALSE, fig.cap = "Posterior predictive check, feature 1. Replicates (blue) now track the data (black)."}
+post_sims <- do.call(c, lapply(fit, simulatePosteriorPredictive,
+  batch_vec = batch, n_draws = 50, burn = burn
+))
 plotPredictiveCheck(X, post_sims, style = "density", column = 1)
 ```
 
-Unlike the prior predictive check, the posterior predictive envelope
-*should* now track the observed density closely - the model has seen the
-data. A visible, systematic mismatch here (not just replicate-to-replicate
-noise) is evidence the model is missing something structural: too few
-clusters, the wrong density family (see the covariance-model vignette for
-`type = "MVT"` if the observed data has heavier tails than every
-replicate), or a batch effect the correction is not fully removing.
+A pooled density can hide a batch the model fits poorly. The batch effect is
+a shift and a scale, so check each batch's mean and standard deviation in
+every feature (Gabry et al., 2019). Entries missing in `X` are dropped from
+the replicates too, so like is compared with like.
 
-That last case is the one specific to this package, and worth checking
-directly: compute a per-batch statistic (e.g. each batch's mean) on the
-observed data and on every replicate. If the model's batch correction is
-capturing the real batch effect, the *observed* per-batch means should
-land inside the *replicated* per-batch means' spread about as often as
-chance would suggest - not systematically outside it.
+```{r postPCBatch, fig.height = 4.5, fig.cap = "Per-batch posterior predictive check. Black points are the data; grey bars are the central 90% of replicates."}
+batch_stat <- function(Y, f) {
+  Y[is.na(X)] <- NA
+  sapply(split(as.data.frame(Y), batch), function(d) sapply(d, f, na.rm = TRUE))
+}
 
-```{r postPCBatch}
-batch1_mean <- function(x_col, batch, b) mean(x_col[batch == b])
+ppc_df <- do.call(rbind, lapply(c("mean", "sd"), function(s) {
+  f <- match.fun(s)
+  reps <- simplify2array(lapply(post_sims, function(r) batch_stat(r$X, f)))
+  data.frame(
+    panel = paste0("Feature ", seq_len(ncol(X)), ", ", s),
+    batch = factor(rep(sort(unique(batch)), each = ncol(X))),
+    observed = as.vector(batch_stat(X, f)),
+    lower = as.vector(apply(reps, 1:2, quantile, 0.05)),
+    upper = as.vector(apply(reps, 1:2, quantile, 0.95))
+  )
+}))
 
-plotPredictiveCheck(X, post_sims,
-  style = "statistic", column = 1,
-  statistic = function(x) batch1_mean(x, batch_vec, batch_vec[1]),
-  statistic_name = paste0("Mean(column 1, batch ", batch_vec[1], ")")
+ggplot(ppc_df, aes(y = batch)) +
+  geom_linerange(aes(xmin = lower, xmax = upper), linewidth = 2.5, colour = "grey75") +
+  geom_point(aes(x = observed), size = 1.5) +
+  facet_wrap(~panel, nrow = 2, scales = "free_x") +
+  labs(x = NULL, y = "Batch")
+
+outside <- with(ppc_df, observed < lower | observed > upper)
+```
+
+`r sum(outside)` of the `r length(outside)` observed statistics fall outside
+their 90% intervals. A misfitting batch would show up as a row of black
+points outside the grey bars. Passing a check is consistent with an adequate
+model, not proof of one: a check can only find failures that its statistic
+is sensitive to (Gelman et al., 2013, ch. 6).
+
+## 5. Results, with their uncertainty
+
+### Classes
+
+`predictFromMultipleChains()` pools the chains, after aligning their
+cluster labels, into allocation probabilities. `prob` is the posterior
+probability of the predicted class.
+
+```{r classes}
+pooled <- predictFromMultipleChains(fit, burn)
+unlabelled <- fixed == 0
+confidence <- cut(pooled$prob[unlabelled], c(0, 0.7, 0.9, 0.99, 1),
+  include.lowest = TRUE
+)
+data.frame(
+  items = as.vector(table(confidence)),
+  accuracy = round(tapply(pooled$pred[unlabelled] == truth$class[unlabelled], confidence, mean), 2)
 )
 ```
 
-`plotBatchCorrection()` complements this numerical check with the more
-immediately readable picture: the raw data against the point-estimate
-batch-corrected data, coloured by batch. A working correction pulls the
-batch colours together from "Raw" to "Batch-corrected" while the cluster
-point-clouds stay recognisable.
+Accuracy on the unlabelled items rises with the posterior probability: the
+probabilities are informative, so report them alongside the predicted
+classes and do not treat uncertain items as known.
 
-```{r batchCorrectionPlot}
-plotBatchCorrection(mcmc_out, X, batch_vec, burn = burn)
+### Batch effects
+
+```{r shiftPlot, fig.height = 3.5, fig.cap = "Batch shifts relative to the mean over batches: posterior means with 90% intervals (black) and the true values (orange circles)."}
+shift_summary <- posterior::summarise_draws(
+  posterior::draws_rvars(contrast = contrast),
+  "mean", ~ quantile(.x, c(0.05, 0.95))
+)
+shift_summary$feature <- paste("Feature", rep(seq_len(ncol(X)), times = B))
+shift_summary$batch <- factor(rep(seq_len(B), each = ncol(X)))
+shift_summary$truth <- as.vector(truth$shift - rowMeans(truth$shift))
+
+ggplot(shift_summary, aes(y = batch)) +
+  geom_point(aes(x = truth), colour = okabe_ito[1], shape = 1, size = 3.5, stroke = 1.2) +
+  geom_pointrange(aes(x = mean, xmin = `5%`, xmax = `95%`), size = 0.2) +
+  facet_wrap(~feature, nrow = 1) +
+  labs(x = "Shift relative to the average batch", y = "Batch")
 ```
 
-## 7. Point estimate and parameter recovery
+### Class proportions in each batch
 
-`processMCMCChain()` applies the burn-in and collapses the retained
-samples down to point estimates - `mean_est`/`shift_est` for the cluster
-means and batch shifts, `pred`/`prob` for the predicted class and its
-probability, and `inferred_dataset` for the point-estimate batch-corrected
-data.
+Each batch has its own class proportions, pooled towards a shared
+composition. The clusters are anchored by the labelled items, so cluster
+`k` is class `k` in every chain.
 
-```{r processChains}
-chain_used <- processMCMCChain(mcmc_out, burn)
+```{r weights, fig.height = 3.2, fig.cap = "Class proportions per batch: posterior means with 90% intervals (black) and the true proportions (orange circles)."}
+processed <- processMCMCChains(fit, burn)
+w_draws <- simplify2array(lapply(processed, `[[`, "w_batch")) # batch x class x draw x chain
+w_df <- expand.grid(batch = factor(seq_len(B)), class = paste("Class", 1:K))
+w_df$mean <- as.vector(apply(w_draws, 1:2, mean))
+w_df$lower <- as.vector(apply(w_draws, 1:2, quantile, 0.05))
+w_df$upper <- as.vector(apply(w_draws, 1:2, quantile, 0.95))
+w_df$truth <- as.vector(truth$weights)
+
+ggplot(w_df, aes(x = batch)) +
+  geom_point(aes(y = truth), colour = okabe_ito[1], shape = 1, size = 3.5, stroke = 1.2) +
+  geom_pointrange(aes(y = mean, ymin = lower, ymax = upper), size = 0.2) +
+  facet_wrap(~class, nrow = 1) +
+  labs(x = "Batch", y = "Proportion")
 ```
 
-Because this is simulated data, the true group means and batch shifts are
-known, so they can be checked directly against the fit (up to label
-switching between the sampler's cluster indices and the simulator's group
-indices, and up to the usual mean/shift additive confound when neither is
-anchored - here each sampled cluster is simply matched to its closest true
-group mean for a readable plot).
+The intervals are wide for the small batches, which borrow more from the
+shared composition.
 
-```{r paramRecovery}
-est_means <- chain_used$mean_est # P x K
-match_order <- apply(est_means, 2, function(col) which.min(abs(col[1] - group_means)))
+### Batch-corrected data
 
-recovery_df <- data.frame(
-  true_mean = group_means[match_order],
-  est_mean = est_means[1, ],
-  cluster = factor(seq_len(K))
+`inferred_dataset` (from `processMCMCChain()`) is each item's posterior
+mean with the batch effect removed. It is a denoised estimate: items are
+pulled towards their class mean, so the corrected data vary less than the
+true signal. Because the level of the batch shifts is not identified, the
+corrected data are defined up to a common offset per feature; compare items
+and classes with each other, not with an external scale.
+
+```{r corrected, warning = FALSE, fig.height = 3.5, fig.cap = "Raw and corrected data, coloured by batch. After correction the batches overlap."}
+plotBatchCorrection(getBestChain(fit), X, batch, burn = burn) +
+  labs(x = "Feature 1", y = "Feature 2")
+```
+
+Missing entries are dropped from the raw panel; in the corrected panel they
+are filled in by the sampler.
+
+## 6. Prior sensitivity
+
+Section 3 showed that the overall level of the batch scales is not
+identified. Its prior therefore decides how much of each class's variance
+the model attributes to batch noise. To see what depends on that choice,
+refit with a prior mean for the excess scale $S_{b,p} - 1$ a quarter the
+size of the default (`theta = 0.25` instead of 1; `?runBatchMix`) and
+compare.
+
+```{r sensitivity}
+fit_alt <- fitBatchMix(
+  X,
+  n_chains = 4, n_iter = 2 * n_iter, thin = 10,
+  batch_vec = batch, type = "MVN", K_max = K,
+  initial_labels = initial_labels, fixed = fixed,
+  theta = 0.25, verbose = FALSE
 )
 
-ggplot(recovery_df, aes(true_mean, est_mean, colour = cluster)) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey50") +
-  geom_point(size = 3) +
-  labs(
-    title = "Cluster mean recovery (feature 1)",
-    x = "True group mean", y = "Posterior point estimate"
-  ) +
-  theme_minimal()
+summarise_fit <- function(f) {
+  best <- processMCMCChain(getBestChain(f), burn)
+  list(
+    pred = predictFromMultipleChains(f, burn)$pred,
+    contrast = best$shift_est - rowMeans(best$shift_est),
+    scale = mean(best$scale_est),
+    spread = mean(apply(best$inferred_dataset, 2, sd))
+  )
+}
+a <- summarise_fit(fit)
+b <- summarise_fit(fit_alt)
 
-shift_recovery_df <- data.frame(
-  true_shift = batch_shift,
-  est_shift = chain_used$shift_est[1, ],
-  batch = factor(seq_len(B))
+# What the data identify: allocations and shift contrasts
+c(
+  same_class = mean(a$pred == b$pred),
+  largest_contrast_change = max(abs(a$contrast - b$contrast))
 )
 
-ggplot(shift_recovery_df, aes(true_shift, est_shift, colour = batch)) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey50") +
-  geom_point(size = 3) +
-  labs(
-    title = "Batch shift recovery (feature 1)",
-    x = "True batch shift", y = "Posterior point estimate"
-  ) +
-  theme_minimal()
+# What the prior sets: the level of the batch scales, and with it the spread
+# of the corrected data
+round(rbind(
+  default = c(mean_batch_scale = a$scale, corrected_sd = a$spread),
+  smaller_prior_scale = c(b$scale, b$spread)
+), 2)
 ```
 
-Because partial pooling is on, the fit also estimates each batch's class
-proportions and how much they are allowed to differ between batches. Every
-batch was simulated here with the *same* class proportions, so the
-batch-specific estimates below should scatter around $1/K$ (the columns are
-the sampler's cluster indices, in arbitrary order). How much scatter
-remains is the partial-pooling compromise, not a defect: with a few dozen
-to a hundred items per batch each batch's proportions are only loosely
-determined, and the population variance `pp_tau2` of the batch logits
-has a wide posterior that its prior (InvGamma(2, 1), mean 1)
-pulls up, so a moderate `pp_tau2` here does not mean the batches truly
-differ. If you know the proportions are equal across batches,
-`batch_weight_prior = "global"` encodes that and is more efficient; if you
-do not, partial pooling protects against the cost of assuming it wrongly.
-The concentration `rho` of the batch-scale prior is likewise learnt from
-only `B` batches per feature, so expect it to remain close to its prior
-(mean 4) unless the batches are very alike or very different.
+The classes and the shift contrasts barely move. The absolute batch scales
+follow the prior, and with them the spread of the corrected data and the
+class covariances. The `covariance_models` vignette shows the consequence
+for estimated correlations.
 
-```{r partialPoolingEstimates}
-# Posterior mean class proportions, one row per batch (B x K)
-round(chain_used$w_batch_est, 2)
+## 7. Compare models
 
-# True proportions (equal across batches in this simulation)
-round(group_weights, 2)
-
-# Posterior mean of the population variance of the batch logits
-# (one per class; K of them)
-round(rowMeans(chain_used$pp_tau2), 2)
-
-# Posterior mean concentration of the batch-scale prior (larger = batches more
-# alike; prior mean 4)
-round(mean(chain_used$rho), 2)
-```
-
-## 8. Did the batch correction work?
-
-The real test: compare the model's inferred batch-corrected data
-(`inferred_dataset`, the posterior estimate) against the simulator's
-`corrected_data` ground truth from Step 2, not just against the raw
-observed data.
-
-```{r finalViz}
-pc_raw <- prcomp(X, scale. = TRUE)
-pc_corrected <- prcomp(chain_used$inferred_dataset, scale. = TRUE)
-pc_truth <- prcomp(X_true, scale. = TRUE)
-
-viz_df <- data.frame(
-  PC1_raw = pc_raw$x[, 1], PC2_raw = pc_raw$x[, 2],
-  PC1_est = pc_corrected$x[, 1], PC2_est = pc_corrected$x[, 2],
-  PC1_truth = pc_truth$x[, 1], PC2_truth = pc_truth$x[, 2],
-  pred_labels = factor(chain_used$pred),
-  true_labels = factor(true_labels),
-  prob = chain_used$prob,
-  batch = factor(batch_vec)
-)
-
-ggplot(viz_df, aes(PC1_raw, PC2_raw, colour = batch)) +
-  geom_point(alpha = 0.7) +
-  labs(title = "Raw observed data (PCA)", subtitle = "Batch effect still visible") +
-  theme_minimal()
-
-ggplot(viz_df, aes(PC1_est, PC2_est, colour = pred_labels, alpha = prob)) +
-  geom_point() +
-  labs(title = "Model's batch-corrected estimate (PCA)", subtitle = "Coloured by predicted cluster") +
-  theme_minimal()
-
-ggplot(viz_df, aes(PC1_truth, PC2_truth, colour = true_labels)) +
-  geom_point(alpha = 0.7) +
-  labs(title = "True batch-free data (PCA)", subtitle = "What the estimate above should resemble") +
-  theme_minimal()
-
-test_inds <- which(fixed == 0)
-accuracy <- sum(true_labels[test_inds] == chain_used$pred[test_inds]) / length(test_inds)
-cat("Classification accuracy on unlabelled items:", round(accuracy, 3), "\n")
-```
-
-If the batch-corrected PCA plot looks like the true batch-free plot (same
-group separation, no leftover batch structure) rather than like the raw
-data, the correction worked; the classification accuracy on the unlabelled
-items gives a single-number summary of the same thing for the class
-structure specifically.
-
-Two caveats when comparing against the simulator's `corrected_data`.
-`inferred_dataset` is the posterior mean of each item's batch-free signal,
-so it is shrunk towards its cluster mean relative to the ground truth
-(which keeps every item's own within-cluster noise); compare cluster
-structure and batch mixing, not item-by-item values. And the simulator
-scales the whole deviation by $\sqrt{S_b}$, whereas the fitted model
-inflates only each feature's own variance, so the two agree closely only
-when the within-cluster correlations are weak.
-
-## 9. Posterior draws in the `posterior` format
-
-`as_draws()` converts a fit to a `posterior::draws_array`, so the summaries
-and diagnostics of `posterior` and `bayesplot` apply to it as they do to a Stan
-or `brms` fit. By default it keeps the second half of each chain and the
-label-invariant quantities only: the batch shifts and scales, the
-concentration of the batch-scale prior, the likelihoods and, with
-`weights = TRUE`, the mixture weights. Cluster means and allocations depend on
-how the clusters are labelled, so a per-cluster Rhat is not meaningful for them
-(`allocations = TRUE` and the per-cluster parameters are opt-in; see
-`?as_draws.batchmix_fit`).
-
-```{r draws}
-draws <- posterior::as_draws(new_output)
-posterior::summarise_draws(draws, "mean", "sd", "rhat", "ess_bulk", "ess_tail")[1:8, ]
-```
-
-`posterior`'s `rhat()` and `ess_bulk()` agree with `assessConvergence()` on the
-same draws, since both implement Vehtari et al. (2021) as Stan does. `batchmix`
-also keeps its own implementation, so that `fitBatchMix()` can report
-convergence without `posterior` installed.
-
-## 10. Model comparison
-
-Two tools, for different questions.
-
-`calcBICM()` is Raftery et al.'s (2007) BICM (Step 5). It is a rough
-model-selection value, comparable only between models with the same likelihood
-structure; its asymptotic justification is weak for mixtures.
-
-`pointwiseLogLik()` gives the log-likelihood of each item at each retained
-draw, with the item's allocation summed out, which is what `loo::loo()` and
-`loo::waic()` need. It recomputes the values from the stored draws, so no refit
-is required, but it needs the data and batch labels, because a fit does not
-store them. Estimating the expected log predictive density of a new item from
-a batch already seen (Vehtari, Gelman and Gabry, 2017):
+To compare models, estimate how well each predicts held-out items.
+`pointwiseLogLik()` gives the log-likelihood of each item at each draw, with
+its class summed out and its missing entries integrated out, in the form
+`loo` expects (Vehtari et al., 2017). Here the comparison is between the
+default partially pooled class proportions and one set of proportions
+shared by every batch.
 
 ```{r loo, eval = requireNamespace("loo", quietly = TRUE)}
-ll <- pointwiseLogLik(new_output, X, batch_vec, fixed = fixed)
-r_eff <- loo::relative_eff(exp(ll), chain_id = attr(ll, "chain_id"))
-loo_fit <- loo::loo(ll, r_eff = r_eff)
-print(loo_fit)
+fit_global <- fitBatchMix(
+  X,
+  n_chains = 4, n_iter = 2 * n_iter, thin = 10,
+  batch_vec = batch, type = "MVN", K_max = K,
+  initial_labels = initial_labels, fixed = fixed,
+  batch_weight_prior = "global", verbose = FALSE
+)
+
+loo_fit <- function(f) {
+  ll <- pointwiseLogLik(f, X, batch, fixed = fixed)
+  loo::loo(ll, r_eff = loo::relative_eff(exp(ll), chain_id = attr(ll, "chain_id")))
+}
+loo::loo_compare(list(partial_pooling = loo_fit(fit), global = loo_fit(fit_global)))
 ```
 
-Check the Pareto-$k$ diagnostics: a cluster or batch with very few members
-makes its items influential, and the importance-sampling approximation can then
-fail. `fixed = fixed` is required here because the fit is semi-supervised; the
-labelled items contribute the joint density of their data and label, so for
-comparing models that treat different items as labelled, use the unlabelled
-items only (`?pointwiseLogLik`). This is leave-one-item-out within a batch, not
-prediction for an unseen batch, for which see `predictNewBatch()`.
+A difference of several standard errors favours letting the proportions
+vary by batch, as they do in these data. Check the Pareto-$k$ diagnostics
+that `print()` on a `loo` object reports: an item alone in its cluster or
+batch is influential and the approximation can fail for it. Leaving one item
+out keeps its batch, so this measures prediction for new items from known
+batches; for a new batch, see `predictNewBatch()`.
 
-To fit chains in parallel, pass `n_cores`. Each chain gets its own
-L'Ecuyer-CMRG random-number stream, so the result follows `set.seed()` and does
-not depend on the number of cores, but it differs from the serial result for the
-same seed (`?fitBatchMix`).
+`calcBICM()` gives a cheaper criterion (Raftery et al., 2007), comparable
+only between models with the same data and the same treatment of missing
+values. Do not use the per-iteration `BIC` trace to compare models: it uses
+a single posterior draw.
 
-```{r parallel, eval = FALSE}
-fitBatchMix(X, n_chains = 4, n_iter, thin, batch_vec, "MVN", K_max = K, n_cores = 4)
+## Checklist for your own data
+
+- Code missing entries as `NA`; the sampler imputes them, assuming they are
+  missing at random given the classes and batches.
+- Give the known labels through `initial_labels` and `fixed`. Without
+  labels, `fitBatchMix()` starts each chain from k-means and the fit is
+  unsupervised.
+- Run at least four chains; extend them with `continueChains()` until
+  $\hat{R}$ is below about 1.01.
+- Check convergence of the quantities you report, in identified form: batch
+  contrasts, not shift levels; allocation probabilities pooled over aligned
+  chains.
+- Run predictive checks batch by batch, not only pooled.
+- Report intervals and allocation probabilities, not only point estimates.
+- Refit under a second plausible prior for anything the data do not
+  identify.
+
+## References
+
+Coleman, S., Castro Dopico, X., Karlsson Hedestam, G. B., Kirk, P. D. W. and
+Wallace, C. (2022). A semi-supervised Bayesian mixture modelling approach
+for joint batch correction and classification. *bioRxiv*,
+doi:10.1101/2022.01.14.476352.
+
+Gabry, J., Simpson, D., Vehtari, A., Betancourt, M. and Gelman, A. (2019).
+Visualization in Bayesian workflow. *Journal of the Royal Statistical
+Society: Series A*, 182(2), 389--402.
+
+Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A. and
+Rubin, D. B. (2013). *Bayesian Data Analysis*, 3rd edition. CRC Press.
+
+Gelman, A., Vehtari, A., Simpson, D., Margossian, C. C., Carpenter, B.,
+Yao, Y., Kennedy, L., Gabry, J., Bürkner, P.-C. and Modrák, M. (2020).
+Bayesian workflow. arXiv:2011.01808.
+
+Raftery, A. E., Newton, M. A., Satagopan, J. M. and Krivitsky, P. N.
+(2007). Estimating the integrated likelihood via posterior simulation using
+the harmonic mean identity. In *Bayesian Statistics 8*, 1--45. Oxford
+University Press.
+
+Vehtari, A., Gelman, A. and Gabry, J. (2017). Practical Bayesian model
+evaluation using leave-one-out cross-validation and WAIC. *Statistics and
+Computing*, 27(5), 1413--1432.
+
+Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. and Bürkner, P.-C.
+(2021). Rank-normalization, folding, and localization: an improved
+$\hat{R}$ for assessing convergence of MCMC. *Bayesian Analysis*, 16(2),
+667--718.
+
+## Appendix: simulating the data
+
+Each item's batch-free signal is drawn from its class's multivariate
+normal. Its batch then adds a shift and independent noise that inflates the
+variance of feature $p$ by the factor $S_{b,p} \ge 1$, which is the model
+batchmix fits.
+
+```{r simulation, eval = FALSE}
+set.seed(42)
+K <- 3
+P <- 4
+n_b <- c(60, 90, 120, 150, 180, 100) # batch sizes
+B <- length(n_b)
+N <- sum(n_b)
+batch <- rep(seq_len(B), n_b)
+
+# Class proportions drift across batches
+w_true <- rbind(
+  c(0.60, 0.30, 0.10), c(0.50, 0.35, 0.15), c(0.40, 0.40, 0.20),
+  c(0.30, 0.40, 0.30), c(0.20, 0.35, 0.45), c(0.15, 0.25, 0.60)
+)
+mu <- rbind(c(0, 0, 0, 0), c(2.5, 1.5, 2.5, 0.5), c(1.0, 3.5, 0.5, 3.0))
+R <- matrix(0.4, P, P)
+diag(R) <- 1
+Sigma <- lapply(c(0.8, 0.6, 0.7), function(s) s^2 * R)
+
+m_true <- matrix(rnorm(P * B, 0, 0.8), P, B) # batch shifts
+S_true <- matrix(1 + rexp(P * B, 1 / 0.4), P, B) # batch variance inflation
+
+z <- unlist(lapply(seq_len(B), function(b) sample(1:K, n_b[b], TRUE, w_true[b, ])))
+signal <- t(sapply(seq_len(N), function(i) MASS::mvrnorm(1, mu[z[i], ], Sigma[[z[i]]])))
+noise <- t(sapply(seq_len(N), function(i) {
+  rnorm(P, 0, sqrt((S_true[, batch[i]] - 1) * diag(Sigma[[z[i]]])))
+}))
+X <- signal + t(m_true[, batch]) + noise
+X[sample(length(X), round(0.05 * length(X)))] <- NA # 5% missing at random
+
+known_class <- ifelse(rbinom(N, 1, 0.1) == 1, z, NA) # about 10% labelled
+
+truth <- list(class = z, shift = m_true, scale = S_true, weights = w_true)
 ```
-
-## Naming conventions shared with `mdir`
-
-`batchmix` and `mdir` (multi-dataset integration, with Gaussian process views)
-use the same names where they mean the same thing, so that code moves between
-them:
-
-| Concept | `batchmix` | `mdir` | Same? |
-|---|---|---|---|
-| Iterations, thinning | `n_iter`, `thin` | `n_iter`, `thin` | yes |
-| Number of chains | `n_chains` | `n_chains` | yes |
-| Maximum number of clusters | `K_max` | `K_max` | yes |
-| Sampler settings | `control = batchmixControl()` | `control = mdirControl()` | same idea, different fields |
-| Parallel chains | `n_cores` | `n_cores` | yes |
-| Fit several chains | `fitBatchMix()` | `fitMDI()` | `fit*`: chains and diagnostics |
-| Run one chain | `runBatchMix()` | `callMDI()` | no: `run*` here, `call*` there |
-| Burn-in used for diagnostics when fitting | `convergence_burn` | `convergence_burn` | yes |
-| Posterior draws | `as_draws()` | `as_draws()` | yes |
-| Pointwise log-likelihood | `pointwiseLogLik(object, X, batch_vec, burn, fixed)` | `pointwiseLogLik(object, burn)` | name and use yes; arguments no (`mdir` needs `save_pointwise` when fitting; `batchmix` recomputes from the data) |
-| Posterior predictive | `simulatePosteriorPredictive(fit, batch_vec, ...)` | `simulatePosteriorPredictive(fit, X, ...)` | name yes; arguments no |
-| Plot a predictive check | `plotPredictiveCheck(X, replicates, column)` | `plotPredictiveCheck(X, predictive, view)` | no: `replicates`/`column` against `predictive`/`view` |
-
-The earlier names (`K`, `burn` in `fitMDI()`, and so on) still work and give a
-deprecation warning.
-
-## Summary
-
-- Simulate with a known ground truth first, so every later step - priors,
-  fit, and correction - can be checked against something.
-- Prior predictive check: are the *default* priors (now including partial
-  pooling of the batch weights and scales) capable of generating
-  plausible-looking data at this `K`/`B`, before any fitting happens?
-- Fit several chains, not one, and check acceptance rates, likelihood
-  traces and \(\hat{R}\)/ESS (`print()`/`summary()` on the fit report all
-  three) before trusting anything downstream; extend with
-  `continueChains()` rather than restarting when more samples are needed.
-- Posterior predictive check: does the *fitted* model reproduce the
-  features of the observed data - overall, and specifically for
-  the per-batch statistics the batch correction is meant to equalise?
-  `plotBatchCorrection()` gives the same check as a picture.
-- Only then take a point estimate (`processMCMCChain()`/`getBestChain()`,
-  or pool every chain with `predictFromMultipleChains()`), and check it
-  against ground truth when it is available. If R&#770; is still elevated
-  even after continuing, `getBestChain()`'s single best-BIC chain
-  sidesteps the cross-chain disagreement rather than resolving it - a
-  meaningfully weaker guarantee than every chain actually agreeing, worth
-  keeping in mind rather than treating a printed R&#770; as a box to tick
-  once a point estimate has been produced regardless of its value.
-
-Neither predictive check *proves* the model correct - as with all
-posterior predictive checks, a good result is consistent with (not proof
-of) an adequate model, and both checks are as sensitive as the test
-statistics/columns chosen to look at (BDA3 Section 6.3 discusses this
-limitation directly). But routinely looking, in both directions, is what
-turns a single point-estimate fit into a Bayesian workflow - and every
-other vignette in this package follows the same loop, adapted to whichever
-density (`type`), covariance prior, or batch-weight structure it is
-demonstrating.
