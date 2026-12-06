@@ -131,7 +131,7 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             batch_weight_prior = NULL,
                                             batch_coordinates = NULL,
                                             gp_tau2 = NULL,
-                                            gp_length_scale = 1.0,
+                                            gp_length_scale = NULL,
                                             gp_kernel = "rw1",
                                             sample_gp_hyperparameters = FALSE,
                                             pp_tau2_shape = 2.0,
@@ -141,8 +141,14 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             column_type = NULL,
                                             censor_code = NULL,
                                             ...) {
+  # `.warm_start` is internal: continueChain() uses it to pass the state a
+  # chain ended in (labels as component indices, weight-prior and
+  # interaction state). It is not part of the user-facing interface.
+  dots <- list(...)
+  warm_start <- dots$.warm_start
+  dots$.warm_start <- NULL
   n_iter <- .resolveDeprecatedNIter(
-    missing(n_iter), if (missing(n_iter)) NULL else n_iter, list(...),
+    missing(n_iter), if (missing(n_iter)) NULL else n_iter, dots,
     "batchSemiSupervisedMixtureModel"
   )
 
@@ -212,13 +218,28 @@ batchSemiSupervisedMixtureModel <- function(X,
     warning("Iterations to run less than thinning factor. No samples recorded.")
   }
 
-  # Check that the initial labels starts at 0, if not remedy this.
-  if (!any(initial_labels == 0)) {
-    initial_labels <- as.numeric(as.factor(initial_labels)) - 1
-  }
+  if (is.null(warm_start)) {
+    # Check that the initial labels starts at 0, if not remedy this.
+    if (!any(initial_labels == 0)) {
+      initial_labels <- as.numeric(as.factor(initial_labels)) - 1
+    }
 
-  if (max(initial_labels) != (length(unique(initial_labels)) - 1)) {
-    stop("initial labels are not all contiguous integers.")
+    if (max(initial_labels) != (length(unique(initial_labels)) - 1)) {
+      stop("initial labels are not all contiguous integers.")
+    }
+    if (max(initial_labels) > K_max - 1) {
+      stop(
+        "initial_labels has ", max(initial_labels) + 1, " distinct labels but K_max is ",
+        K_max, "; K_max must be at least the number of distinct initial labels."
+      )
+    }
+  } else {
+    # A continued chain's labels index the components of the parameters
+    # passed with them (0 to K_max - 1). Empty components are allowed and
+    # must not be renumbered, or labels and parameters would no longer match.
+    if (any(initial_labels < 0 | initial_labels > K_max - 1 | initial_labels != round(initial_labels))) {
+      stop("warm-start labels must be integers between 0 and K_max - 1.")
+    }
   }
 
   # Check that the batch labels starts at 0, if not remedy this.
@@ -254,7 +275,13 @@ batchSemiSupervisedMixtureModel <- function(X,
     m_proposal_window,
     S_proposal_window,
     t_df_proposal_window,
-    verbose
+    verbose,
+    r_proposal_window = r_proposal_window,
+    sigma_proposal_window = sigma_proposal_window,
+    gamma_proposal_window = gamma_proposal_window,
+    eta_proposal_window = eta_proposal_window,
+    gp_hyperparameter_proposal_window = gp_hyperparameter_proposal_window,
+    s_scale_proposal_window = s_scale_proposal_window
   )
 
   # The proposal windows for these objects are narrower for larger quantities,
@@ -304,8 +331,17 @@ batchSemiSupervisedMixtureModel <- function(X,
   gp_kernel <- match.arg(gp_kernel, c("rw1", "rw2", "matern32"))
   gp_kernel_type <- .gpKernelCode(gp_kernel)
   if (is.null(gp_tau2)) {
-    # The mode of each kernel's default tau2 prior (see sampler.cpp).
+    # Near the mode of each kernel's default tau2 prior, InvGamma(2, rate)
+    # with mode rate / 3 (see sampler.cpp): 4 / 3 for matern32, 20 / 3, 500.
     gp_tau2 <- switch(gp_kernel, matern32 = 1.0, rw1 = 20 / 3, rw2 = 500)
+  }
+  # A non-positive value tells the sampler that no length scale was given,
+  # so that it starts at the mode of the calibrated prior.
+  if (is.null(gp_length_scale)) {
+    gp_length_scale <- -1.0
+  } else if (!is.numeric(gp_length_scale) || length(gp_length_scale) != 1L ||
+    !is.finite(gp_length_scale) || gp_length_scale <= 0) {
+    stop("gp_length_scale must be NULL or a single positive number.")
   }
   gp_coordinate_origin <- 0
   gp_coordinate_scale <- 1
@@ -355,14 +391,29 @@ batchSemiSupervisedMixtureModel <- function(X,
     type
   )
 
+  # The batch scale has support (1, Inf); the sampler fails opaquely on a
+  # starting value at or below 1. MVN_MIXED binary columns are pinned at 1.
+  if (!is.null(initial_batch_scale)) {
+    continuous <- !(type == "MVN_MIXED" & column_type == 1)
+    bad <- !is.finite(initial_batch_scale[continuous, , drop = FALSE]) |
+      initial_batch_scale[continuous, , drop = FALSE] <= 1
+    if (any(bad)) {
+      stop(
+        "initial_batch_scale must be greater than 1: the batch scale has support (1, Inf)",
+        if (type == "MVN_MIXED") " (binary columns are fixed at 1 whatever is given)" else "",
+        "."
+      )
+    }
+  }
+
   class_means <- initial_parameters$class_means
   class_cov <- initial_parameters$class_cov
   batch_shift <- initial_parameters$batch_shift
   batch_scale <- initial_parameters$batch_scale
   class_df <- initial_parameters$class_df
 
-  # Common auto-tuning / interaction / GP-correlated-weight arguments shared
-  # by every sampler type.
+  # Settings shared by every sampler type, passed to C++ as one named list
+  # (read by name in ChainSettings, src/semisupervisedChain.h).
   extra_args <- list(
     auto_tune = auto_tune,
     n_burn = n_burn,
@@ -384,7 +435,8 @@ batchSemiSupervisedMixtureModel <- function(X,
     sample_s_scale = sample_s_scale,
     a_s = s_scale_shape,
     b_s = s_scale_rate,
-    s_scale_proposal_window = s_scale_proposal_window
+    s_scale_proposal_window = s_scale_proposal_window,
+    warm_start = if (is.null(warm_start)) list() else warm_start$state %||% list()
   )
 
   # Pull samples from the mixture model
@@ -415,7 +467,7 @@ batchSemiSupervisedMixtureModel <- function(X,
       TRUE, # batch_shift_passed,
       batch_scale_passed,
       sample_m_scale
-    ), extra_args))
+    ), list(settings = extra_args)))
   }
 
   if (type == "MVT") {
@@ -448,7 +500,7 @@ batchSemiSupervisedMixtureModel <- function(X,
       TRUE, # batch_shift_passed,
       batch_scale_passed,
       sample_m_scale
-    ), extra_args))
+    ), list(settings = extra_args)))
   }
 
   if (type == "MVN_LKJ") {
@@ -480,7 +532,7 @@ batchSemiSupervisedMixtureModel <- function(X,
       batch_scale_passed,
       sample_m_scale,
       eta
-    ), extra_args))
+    ), list(settings = extra_args)))
   }
 
   if (type == "MVN_MIXED") {
@@ -506,7 +558,17 @@ batchSemiSupervisedMixtureModel <- function(X,
       theta,
       eta,
       sample_m_scale
-    ), extra_args))
+    ), list(
+      initial_mu = class_means,
+      initial_cov = class_cov,
+      initial_m = batch_shift,
+      initial_S = batch_scale,
+      mu_initialised = class_mean_passed,
+      cov_initialised = class_covariance_passed,
+      m_initialised = batch_shift_passed,
+      S_initialised = batch_scale_passed,
+      settings = extra_args
+    )))
   }
 
   mcmc_output$concentration <- matrix(concentration, nrow = 1)
@@ -573,6 +635,18 @@ batchSemiSupervisedMixtureModel <- function(X,
   mcmc_output$pp_tau2_rate <- pp_tau2_rate
   mcmc_output$pp_mu_prior_sd <- pp_mu_prior_sd
   mcmc_output$eta <- eta
+
+  # MVN_MIXED's column types and censoring codes are part of the model, so
+  # keep them on the fit: continueChain() and predictNewBatch() need them to
+  # resume or extend the same model rather than one that treats every column
+  # as continuous and every entry as exact.
+  if (type == "MVN_MIXED") {
+    mcmc_output$column_type <- as.integer(column_type)
+    mcmc_output$censor_code <- censor_code
+  }
+
+  # Which labels were known: relabelChain() holds their components in place.
+  mcmc_output$fixed <- as.integer(fixed)
 
   # Indicate if the model was semi-supervised or unsupervised
   mcmc_output$Semisupervised <- TRUE

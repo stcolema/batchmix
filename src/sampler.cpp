@@ -87,9 +87,7 @@ sampler::sampler(
     // Fixed (semi-supervised) labels. A fixed vector of all zeroes gives the
     // fully unsupervised model.
     fixed = _fixed;
-    N_fixed = arma::sum(fixed);
     uvec fixed_ind = find(fixed == 1);
-    unfixed_ind = find(fixed == 0);
 
     // Allocation probability matrix. For fixed items this holds a one-hot
     // encoding of the known label; for unfixed items it is populated by
@@ -323,8 +321,8 @@ void sampler::sampleTauInteractionPosterior() {
   }
 };
 
-// See the header comment: extra free parameters (beyond a concrete
-// calcBIC()'s baseline "K_occ cluster blocks + B batch blocks" count) from
+// See the header comment: extra free parameters (beyond calcBIC()'s
+// baseline "K_occ cluster blocks + B batch blocks" count) from
 // the opt-in interaction term and/or batch-specific weight prior.
 double sampler::structuralExtraBICParams() const {
   double extra = 0.0;
@@ -337,8 +335,8 @@ double sampler::structuralExtraBICParams() const {
   }
 
   if (weight_prior_type > 0 && K_occ > 0) {
-    // Each concrete calcBIC() bakes in one weight parameter per occupied
-    // component (K_occ, via its "1 +" cluster-block term), i.e. a single
+    // calcBIC()'s baseline counts one weight parameter per occupied
+    // component (K_occ, via the "1 +" in n_param_cluster), i.e. a single
     // shared weight vector. Under a batch-specific weight prior there is
     // instead a full (K_occ - 1)-free-coordinate simplex per batch, plus
     // the hierarchical prior's own hyperparameters.
@@ -467,9 +465,15 @@ void sampler::initialiseBatchWeightPrior(
     // close to 1, where the mean can itself be large or undefined) rather
     // than starting the chain somewhere the prior has just decided is
     // implausible.
-    if (gp_length_scale == 1.0) {
+    if (!(gp_length_scale > 0.0)) {
       gp_length_scale = gp_length_scale_prior_rate / (gp_length_scale_prior_shape + 1.0);
     }
+  }
+  // A non-positive length scale means none was given (see
+  // batchSemiSupervisedMixtureModel()); outside the calibrated case above the
+  // default is 1.
+  if (!(gp_length_scale > 0.0)) {
+    gp_length_scale = 1.0;
   }
 
   // tau2 (the marginal variance ON THE LOGIT SCALE) has no coordinate-unit
@@ -559,6 +563,61 @@ static double softmaxLogLik(const arma::mat& eta, const arma::mat& counts, const
 
 // Converts the current logits eta_logit (B x K) to per-batch simplex weights
 // w_batch (B x K) by a softmax; shared by every batch-weight-prior update.
+// Restores the batch-weight logits and their hyperparameters, and the
+// interaction term and its variances, from `state` (names as in the
+// drivers' output: eta_logit B x K, pp_mu/pp_tau2/gp_beta length K, gamma
+// P x (K * B) in the saved layout, tau2_interaction length P). Must run
+// before matrixCombinations(), which folds gamma into mean_sum.
+void sampler::setWarmStartState(const Rcpp::List& state) {
+  if(state.size() == 0) {
+    return;
+  }
+
+  if(weight_prior_type != 0 && state.containsElementNamed("eta_logit")) {
+    arma::mat eta_in = Rcpp::as<arma::mat>(state["eta_logit"]);
+    if(eta_in.n_rows != B || eta_in.n_cols != K) {
+      Rcpp::stop("warm start: eta_logit must be B x K.");
+    }
+    eta_logit = eta_in;
+    updateSimplexFromLogits();
+  }
+
+  if(weight_prior_type == 1) {
+    if(state.containsElementNamed("pp_mu")) {
+      pp_mu = Rcpp::as<arma::vec>(state["pp_mu"]);
+    }
+    if(state.containsElementNamed("pp_tau2")) {
+      pp_tau2 = Rcpp::as<arma::vec>(state["pp_tau2"]);
+    }
+    if(pp_mu.n_elem != K || pp_tau2.n_elem != K) {
+      Rcpp::stop("warm start: pp_mu and pp_tau2 must have length K.");
+    }
+  }
+
+  if(weight_prior_type == 2 && state.containsElementNamed("gp_beta")) {
+    gp_beta = Rcpp::as<arma::vec>(state["gp_beta"]);
+    if(gp_beta.n_elem != K) {
+      Rcpp::stop("warm start: gp_beta must have length K.");
+    }
+  }
+
+  if(include_interaction) {
+    if(state.containsElementNamed("gamma")) {
+      arma::mat gamma_in = Rcpp::as<arma::mat>(state["gamma"]);
+      if(gamma_in.n_rows != P || gamma_in.n_cols != K * B) {
+        Rcpp::stop("warm start: gamma must be P x (K * B).");
+      }
+      gamma = arma::cube(gamma_in.memptr(), P, K, B);
+    }
+    if(state.containsElementNamed("tau2_interaction")) {
+      tau2_interaction = Rcpp::as<arma::vec>(state["tau2_interaction"]);
+      if(tau2_interaction.n_elem != P) {
+        Rcpp::stop("warm start: tau2_interaction must have length P.");
+      }
+    }
+  }
+};
+
 void sampler::updateSimplexFromLogits() {
   vec N_b_d = conv_to<vec>::from(N_b);
 
@@ -585,9 +644,13 @@ void sampler::updateSimplexFromLogits() {
 // estimated intercept gp_beta(k) (see the header for why a bare zero-mean GP
 // is a needlessly restrictive special case). Each class's B logits are
 // updated by a block Metropolis-Hastings step (propose all B entries at
-// once, accept/reject as a whole) holding every other class fixed - the
-// cyclic scheme documented alongside multinomialLogitGPLogKernel() (Ren, Du,
-// Carin & Dunson, 2011; Linderman, Johnson & Adams, 2015). The common
+// once, accept/reject as a whole) holding every other class fixed (Ren, Du,
+// Carin & Dunson, 2011; Linderman, Johnson & Adams, 2015). The target is
+// softmaxLogLik() plus the GP log-prior, whose quadratic form
+// (eta - beta)' Sigma^-1 (eta - beta) = ||L^-1 (eta - beta)||^2 is evaluated
+// by a triangular solve against the Cholesky factor L, never by forming
+// Sigma^-1 (Rasmussen & Williams, 2006, Gaussian Processes for Machine
+// Learning, Algorithm 2.1). The common
 // per-batch shift the likelihood cannot see is then redrawn exactly (its
 // conditional is Gaussian with the GP covariance divided by K), and
 // gp_beta by an exact generalised-least-squares Gibbs step with a
@@ -824,10 +887,10 @@ void sampler::updatePartialPoolingWeights() {
 // still leave a condition number of ~1.75e4 for a realistic set of 10
 // irregularly-spaced batches whose closest pair is far closer together
 // than its farthest. Deliberately factorises via chol(), not inv_sympd():
-// every consumer (multinomialLogitGPLogKernel(), the whitening step in
+// every consumer (updateGPWeights() and the whitening step in
 // gpHyperparameterMetropolis() below) only ever needs a triangular solve
 // against this factor, never the covariance's explicit inverse - see
-// genericFunctions.h for why that is the numerically-preferred approach.
+// updateGPWeights() for why that is the numerically-preferred approach.
 void sampler::buildWellConditionedGPChol(
   double tau2, double length_scale,
   arma::mat& cov, arma::mat& chol_factor, double& jitter_used
@@ -962,3 +1025,8 @@ void sampler::gpHyperparameterMetropolis() {
     gp_hyperparameter_count++;
   }
 };
+
+void sampler::calcBIC() {
+  BIC = 2 * observed_likelihood
+    - (n_param_cluster * K_occ + n_param_batch * B + structuralExtraBICParams()) * std::log(N);
+}

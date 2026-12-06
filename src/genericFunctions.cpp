@@ -89,100 +89,6 @@ arma::vec rGamma(uword N, double shape, double rate) {
   return arma::randg(N, distr_param(shape, 1.0 / rate) );
 };
 
-//' @title The Beta Distribution
-//' @description Random generation from the Beta distribution.
-//' See https://en.wikipedia.org/wiki/Beta_distribution#Related_distributions.
-//' Samples from a Beta distribution based using two independent gamma
-//' distributions.
-//' @param a Shape parameter.
-//' @param b Shape parameter.
-//' @return Sample from Beta(a, b).
-double rBeta(double a, double b) { // double theta = 1.0) {
-  double X = arma::randg( arma::distr_param(a, 1.0) );
-  double Y = arma::randg( arma::distr_param(b, 1.0) );
-  double beta = X / (double)(X + Y);
-  return(beta);
-};
-
-//' @title The Beta Distribution
-//' @description Random generation from the Beta distribution.
-//' See https://en.wikipedia.org/wiki/Beta_distribution#Related_distributions.
-//' Samples from a Beta distribution based using two independent gamma
-//' distributions.
-//' @param n The number of samples to draw.
-//' @param a Shape parameter.
-//' @param b Shape parameter.
-//' @return Sample from Beta(a, b).
-arma::vec rBeta(arma::uword n, double a, double b) {
-  arma::vec X = arma::randg(n, arma::distr_param(a, 1.0) );
-  arma::vec Y = arma::randg(n, arma::distr_param(b, 1.0) );
-  arma::vec beta = X / (X + Y);
-  return(beta);
-};
-
-//' @title Metropolis acceptance step
-//' @description Given a probaility, randomly accepts by sampling from a uniform 
-//' distribution.
-//' @param acceptance_prob Double between 0 and 1.
-//' @return Boolean indicating acceptance.
-bool metropolisAcceptanceStep(double acceptance_prob) {
-  double u = arma::randu();
-  return (u < acceptance_prob);
-};
-
-//' @title Accept proposal
-//' @description Determines if a proposal is accepted given a log ratio of scores 
-//' for the proposed and original values.
-//' @param proposed_model_score Score in the posterior kernel for the proposed 
-//' parameter value
-//' @param current_model_score Score in the posterior kernel for the current 
-//' parameter value
-//' @return Boolean indicating acceptance.
-bool acceptProposal(double proposed_model_score, double current_model_score) {
-  double u = randu(), acceptance_prob = 0.0;
-  acceptance_prob = std::min(
-    1.0, 
-    std::exp(proposed_model_score - current_model_score)
-  );
-  return u < acceptance_prob;
-};
-
-//' @title Sample mean
-//' @description calculate the sample mean of a matrix X.
-//' @param X Matrix
-//' @return Vector of the column means of X.
-vec sampleMean(arma::mat X) {
-  mat mu_t = mean(X);
-  return mu_t.row(0).t();
-};
-
-//' @title Calculate sample covariance
-//' @description Returns the unnormalised sample covariance. Required as
-//' arma::cov() does not work for singletons.
-//' @param data Data in matrix format
-//' @param sample_mean Sample mean for data
-//' @param n The number of samples in data
-//' @param n_col The number of columns in data
-//' @return One of the parameters required to calculate the posterior of the
-//'  Multivariate normal with uknown mean and covariance (the unnormalised
-//'  sample covariance).
-arma::mat calcSampleCov(arma::mat data,
-                        arma::vec sample_mean,
-                        arma::uword N,
-                        arma::uword P
-) {
-
-  mat sample_covariance = zeros<mat>(P, P);
-
-  // If n > 0 (as this would crash for empty clusters), and for n = 1 the
-  // sample covariance is 0
-  if(N > 1){
-    data.each_row() -= sample_mean.t();
-    sample_covariance = data.t() * data;
-  }
-  return sample_covariance;
-};
-
 //' @title The LKJ distribution
 //' @description Random generation of a correlation matrix from LKJ(eta) by
 //' rejection sampling; see the header for the derivation.
@@ -324,35 +230,10 @@ double rTruncNorm(double mean, double sd, double lower, double upper) {
   return R::qnorm(u, mean, sd, 1, 0);
 };
 
-//' @title Squared-exponential covariance kernel
-//' @description Builds a Gaussian process covariance matrix; see header.
-//' @param x Vector of 1-D locations.
-//' @param tau2 Marginal variance.
-//' @param length_scale Correlation length scale.
-//' @param jitter Diagonal jitter for numerical stability.
-//' @return The covariance matrix.
-// [[Rcpp::export]]
-arma::mat squaredExponentialKernel(arma::vec x, double tau2, double length_scale, double jitter) {
-
-  uword n = x.n_elem;
-  mat K(n, n);
-  double d = 0.0;
-
-  for(uword i = 0; i < n; i++) {
-    for(uword j = 0; j < n; j++) {
-      d = x(i) - x(j);
-      K(i, j) = tau2 * std::exp(-(d * d) / (2.0 * length_scale * length_scale));
-    }
-  }
-  K.diag() += jitter;
-
-  return K;
-};
-
 //' @title Matern-3/2 covariance kernel
 //' @description Builds a Gaussian process covariance matrix; see header
 //' for the full derivation, references and the conditioning rationale for
-//' preferring this over \code{squaredExponentialKernel()}.
+//' preferring this over a squared-exponential kernel.
 //' @param x Vector of 1-D locations.
 //' @param tau2 Marginal variance.
 //' @param length_scale Correlation length scale.
@@ -428,68 +309,6 @@ arma::mat gpKernelMatrix(arma::vec x, arma::uword type, double tau2, double leng
   }
   K.diag() += jitter;
   return K;
-};
-
-//' @title Multinomial-logit Gaussian process log-kernel
-//' @description The unnormalised log-posterior-kernel for one ALR
-//' coordinate of batch-dependent multinomial weights under a GP prior
-//' over the batch index; see header for the full derivation and
-//' references.
-//' @param eta B-vector, this ALR coordinate for each batch.
-//' @param eta_other_sum B-vector, the softmax normalising contribution of
-//' every other non-pivot category, held fixed this step.
-//' @param class_counts_j B-vector, per-batch counts in this category.
-//' @param class_counts_total B-vector, per-batch total item counts.
-//' @return The log-likelihood value for eta.
-// [[Rcpp::export]]
-double multinomialLogitLogLik(
-  arma::vec eta,
-  arma::vec eta_other_sum,
-  arma::vec class_counts_j,
-  arma::vec class_counts_total
-) {
-  double log_lik = 0.0, D_b = 0.0;
-
-  for(uword b = 0; b < eta.n_elem; b++) {
-    D_b = 1.0 + std::exp(eta(b)) + eta_other_sum(b);
-    log_lik += class_counts_j(b) * eta(b) - class_counts_total(b) * std::log(D_b);
-  }
-
-  return log_lik;
-};
-
-//' @param eta B-vector, this ALR coordinate for each batch.
-//' @param eta_other_sum B-vector, the softmax normalising contribution of
-//' every other non-pivot category, held fixed this step.
-//' @param class_counts_j B-vector, per-batch counts in this category.
-//' @param class_counts_total B-vector, per-batch total item counts.
-//' @param gp_chol The LOWER-triangular Cholesky factor of the GP
-//' covariance matrix for this coordinate; see header for why a triangular
-//' solve against this, rather than forming/using the covariance's inverse
-//' directly, is the numerically-preferred modern approach.
-//' @param beta This coordinate's estimated GP intercept; see header.
-//' @return The unnormalised log-posterior-kernel value for eta.
-// [[Rcpp::export]]
-double multinomialLogitGPLogKernel(
-  arma::vec eta,
-  arma::vec eta_other_sum,
-  arma::vec class_counts_j,
-  arma::vec class_counts_total,
-  arma::mat gp_chol,
-  double beta
-) {
-
-  double log_lik = multinomialLogitLogLik(eta, eta_other_sum, class_counts_j, class_counts_total);
-
-  // Centred on beta, not 0 - see header for why a fixed zero-mean GP is a
-  // needlessly restrictive special case of the model this is meant to
-  // implement. v' Sigma^-1 v = ||L^-1 v||^2 exactly (Sigma = L L'), via a
-  // forward triangular solve - never Sigma^-1 itself; see header.
-  vec centred = eta - beta;
-  vec whitened = arma::solve(arma::trimatl(gp_chol), centred);
-  double log_prior = -0.5 * arma::dot(whitened, whitened);
-
-  return log_lik + log_prior;
 };
 
 // Not Rcpp::export'd: reference (call-by-mutation) output parameters are

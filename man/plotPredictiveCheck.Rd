@@ -30,16 +30,25 @@ continuous column - see the "binary column" warning below.}
 
 \item{column}{Which column of X to check (used by both styles).}
 
-\item{censor_code}{Optional N x P matrix, non-zero where \code{X} was
-censored (see \code{\link{batchSemiSupervisedMixtureModel}}). When
-supplied, censored cells in \code{column} are excluded from the
-*observed* side of the comparison: \code{X}'s recorded value there is a
-censoring bound, not the true value, so it is not a fair comparison
-target for a replicate's freely-simulated draw (every replicate is fully
-observed - see \code{\link{simulatePriorPredictive}}/
-\code{\link{simulatePosteriorPredictive}}). \code{NA} entries in
-\code{X} (ordinary missingness) are always excluded from the observed
-side this way too, \code{censor_code} or not.}
+\item{censor_code}{Optional N x P matrix coded as in
+\code{\link{runBatchMix}}: 0 = not censored, 1 = left-censored, 2 =
+right-censored, the recorded \code{X} value being the bound. Replicates
+are fully observed (see \code{\link{simulatePriorPredictive}}), so the
+two sides are first put on the same footing by censoring both at common
+limits: \eqn{L} is the largest left-censoring bound in \code{column} and
+\eqn{U} the smallest right-censoring bound, and every value, observed or
+replicated, is replaced by \eqn{\min(\max(x, L), U)}. This is exact
+for an observed censored cell, whose true value lies beyond its own bound
+and so beyond the common limit; it discards information only when the
+bounds vary within the column. \code{style = "statistic"} applies
+\code{statistic} to these values; \code{style = "density"} drops the
+values at \eqn{L} or \eqn{U} on both sides and compares the densities
+between the limits. Removing censored cells from the observed side only
+would compare a truncated sample with an untruncated one.
+
+\code{NA} entries of \code{X} (ordinary missingness) are dropped from
+both sides: from a replicate too, when it has the same number of rows as
+\code{X}.}
 
 \item{statistic}{Only used if \code{style = "statistic"}: a function
 taking a numeric vector and returning a single number (e.g. \code{mean},

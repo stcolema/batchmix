@@ -48,6 +48,6 @@ thin <- 5
 # MCMC samples
 samples <- runBatchMix(X, n_iter, thin, batch_vec, "MVN")
 
-batch_shift_df <- getSampledClusterMeans(samples$means, n_iter = n_iter, thin = thin)
+cluster_means_df <- getSampledClusterMeans(samples$means, n_iter = n_iter, thin = thin)
 
 }

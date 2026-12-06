@@ -7,8 +7,7 @@
 // =============================================================================
 // included dependencies
 # include <RcppArmadillo.h>
-# include "sampler.h"
-# include "genericFunctions.h"
+# include "mvnSampler.h"
 
 // =============================================================================
 // mvnSamplerSeparationStrategy class
@@ -40,82 +39,40 @@
 // //' }
 // //' @field updateBatchCorrectedData Transform the observed dataset based on 
 // //' sampled parameter values to a batch-corrected dataset.
-// //' @return custom mvnSampler class.
-class mvnSamplerSeparationStrategy: public sampler {
+// //' @return custom mvnSamplerSeparationStrategy class.
+class mvnSamplerSeparationStrategy: public mvnSampler {
   
 public:
-  
-  bool sample_m_scale = true;
 
-  // Partial pooling for the batch SCALE's own population concentration
-  // (opt-in; default false) - see mvnSampler.h's identical field for the
-  // full identifiability derivation (a uniform rescaling of every S_b is
-  // exactly compensated by an inverse rescaling of every cluster
-  // covariance, so only the concentration around a fixed mean is
-  // identifiable, not the mean itself).
-  bool sample_s_scale = false;
+  // Everything this model shares with mvnSampler (the batch parameters,
+  // the cluster means and their prior, the likelihood, the latent-data
+  // step and the bookkeeping matrices) is inherited. Only the cluster
+  // covariance differs: here it is cov_k = diag(sigma_k) R_k diag(sigma_k),
+  // with an LKJ prior on the correlation matrix R_k and independent
+  // log-normal priors on the marginal standard deviations sigma_k, in
+  // place of mvnSampler's inverse-Wishart (Barnard, McCulloch & Meng,
+  // 2000). mvnSampler's inverse-Wishart members (nu, scale,
+  // cov_proposal_window, cov_count) are carried but unused.
 
-  // 1 (weight) + P (mean) + P*(P+1)/2 (covariance, via the R/sigma
-  // decomposition: P*(P-1)/2 free off-diagonal entries of R plus P
-  // entries of sigma = P*(P+1)/2, the same count as a general covariance
-  // matrix, since (R, sigma) is a bijective reparameterisation of it).
-  arma::uword n_param_cluster = 1 + P + P * (P + 1) * 0.5,
-    n_param_batch = 2 * P;
-  
-  // Prior hyperparameters and proposal parameters
-  double kappa = 0.01,
+  // LKJ concentration parameter for the correlation matrix prior, R ~
+  // LKJ(eta). eta = 1 is uniform over the space of correlation matrices;
+  // eta > 1 shrinks correlations towards 0 (Lewandowski, Kurowicka & Joe,
+  // 2009).
+  double eta = 1.0,
 
-    // LKJ concentration parameter for the correlation matrix prior, R ~
-    // LKJ(eta). eta = 1 is uniform over the space of correlation matrices;
-    // eta > 1 shrinks correlations towards 0 (Lewandowski, Kurowicka & Joe,
-    // 2009).
-    eta = 1.0,
-
-    // Hyperparameters for the log-normal prior on the marginal standard
-    // deviations, sigma_p ~ LogNormal(beta, sqrt(xi))
-    beta = 0.5 * log(0.72),
-    xi = 1.0,
-
-    // Hyperparameters for the batch mean
-    batch_shift_prior_mean = 0.0,
-    batch_shift_prior_precision = 1.0,
-    delta_2 = 0.0,
-    t = 0.0,
-    m_scale = 0.01,
-    lambda_2 = 0.01,
-    
-    // Hyperparameters for the batch scale. These choices expects sampled
-    // values in the range of 1.2 to 2.0 which seems a sensible prior belief.
-    rho = 3.0,
-    theta = 1.0, 
-    S_loc = 1.0, // this gives the batch scale a support of (1.0, \infty)
-    
-    // Hyperparameters for sampling m_scale
-    a = 3.0,
-    b = 1.0,
-
-    // Hyperparameters for sampling the scale concentration (rho) - see
-    // mvnSampler.h's identical fields.
-    s_scale_prior_mean = 0.0,
-    a_s = 2.0,
-    b_s = 1.0,
-    s_scale_proposal_window = 0.1,
+    // Log-normal prior on the marginal standard deviations:
+    // log(sigma_{k,p}) ~ Normal(log_sigma_prior_mean, log_sigma_prior_sd^2).
+    log_sigma_prior_mean = 0.5 * log(0.72),
+    log_sigma_prior_sd = 1.0,
 
     // Proposal windows (initialised but assigned values by user)
-    mu_proposal_window = 0.0,
     r_proposal_window = 0.0,
-    sigma_proposal_window = 0.0,
-    m_proposal_window = 0.0,
-    S_proposal_window = 0.0;
+    sigma_proposal_window = 0.0;
 
-  arma::uword s_scale_count = 0;
-
-  arma::uvec mu_count, r_count, sigma_count, m_count, S_count, phi_count, rcond_count;
-  arma::vec mu_0, r_log_det, cov_log_det, global_mean, z_k;
-  arma::mat scale, mu, m, S, phi, cov_comb_log_det, mean_sum, global_cov, sigma, Y;
-  arma::cube R, Sigma_mat, cov, cov_inv, cov_comb, cov_comb_inv;
-  
-  using sampler::sampler;
+  arma::uvec r_count, sigma_count;
+  arma::vec r_log_det;
+  arma::mat sigma;
+  arma::cube R, Sigma_mat;
   
   mvnSamplerSeparationStrategy(                           
     arma::uword _K,
@@ -141,61 +98,18 @@ public:
   // Destructor
   virtual ~mvnSamplerSeparationStrategy() { };
   
-  // Parameter specific priors
-  // (sampleCovPrior/sampleSPrior are virtual so that mvnSamplerMixed can
-  // override them to fix the scale of binary/probit columns at 1)
-  virtual void sampleCovPrior();
-  void sampleMuPrior();
-  virtual void sampleSPrior();
-  void sampleMPrior();
-  
-  // M_scale hyperparameter
-  void sampleMScalePrior();
-  void sampleMScalePosterior();
+  // Draws R_k ~ LKJ(eta) and sigma_k from its log-normal prior.
+  virtual void sampleCovPrior() override;
 
-  // Batch-scale concentration hyperparameter (opt-in; see sample_s_scale
-  // above) - see mvnSampler::sScaleConcentrationMetropolis() for the full
-  // derivation; identical here bar the class name.
-  virtual void sScaleConcentrationMetropolis();
-  
-  // Update the common matrix manipulations to avoid recalculating N times
-  virtual void matrixCombinations();
+  // Refreshes r_log_det, then mvnSampler's combinations.
+  virtual void matrixCombinations() override;
 
-  // The Gibbs step that redraws every missing (NaN) entry of X from its
-  // full conditional given the other entries of the same item and the
-  // current parameters, item by item, coordinate by coordinate (a
-  // systematic-scan Gibbs sweep within each item), writing the result into
-  // the inherited X/X_t. Must be called once per MCMC sweep, before
-  // updateAllocation()/metropolisStep() (see the driver loop in
-  // sampleSemisupervisedMVNSeparationStrategy.cpp), so every missing entry
-  // is redrawn from the current parameter state every sweep - not imputed
-  // once and held fixed. A direct port of
-  // mvnSamplerMixed::updateLatentData() with the binary/censoring branches
-  // removed (this class has no such columns); see that function's header
-  // comment for the Albert & Chib (1993)/Dunson (2000) provenance of the
-  // conditional-Gaussian-via-precision-matrix construction. Items with
-  // nothing missing (the common case, and every item when X has no
-  // missing data at all) are skipped entirely via items_to_augment, so
-  // this draws nothing - and leaves the RNG call sequence, and hence every
-  // existing golden-master test, unaffected - whenever X is complete.
-  virtual void updateLatentData();
-  
-  // The likelihood for a specific batch or class
-  virtual double groupLikelihood(arma::uvec inds,
-                                 arma::uvec group_inds,
-                                 arma::vec cov_det,
-                                 arma::mat mean_sum,
-                                 arma::cube cov_inv);
-  
-  // The posterior log kernels for each parameters
-  virtual double mLogKernel(arma::uword b, arma::vec m_b, arma::mat mean_sum);
-  virtual double sLogKernel(arma::uword b, 
-    arma::vec S_b, 
-    arma::vec cov_comb_log_det,
-    arma::cube cov_comb_inv
-  );
-  
-  virtual double muLogKernel(arma::uword k, arma::vec mu_k, arma::mat mean_sum);
+  // Sets sigma, Sigma_mat and R from cov (used when cov is supplied as a
+  // starting value), so that the state the R and sigma moves act on agrees
+  // with cov.
+  virtual void decomposeCovariance();
+
+  // The posterior log kernels for R_k and sigma_k
   virtual double rLogKernel(uword k,
     double r_log_det,
     vec cov_comb_log_det,
@@ -211,30 +125,14 @@ public:
                                 cube cov_comb_inv
   );
   
-  // Metropolis-Hastings sampling for the batch scale and class covariance
-  virtual void batchScaleMetropolis();
+  // Metropolis-Hastings moves for the correlation matrices and the
+  // marginal standard deviations
   virtual void rMHStep();
   virtual void sigmaMHStep();
-  
-  // Metropolis sampling for the batch shift and class mean
-  virtual void batchShiftMetorpolis();
-  virtual void clusterMeanMetropolis();
 
-  // Batch x cluster interaction term (opt-in; see sampler.h).
-  virtual void interactionMetropolis();
-  
-  // Update our inferred, batch-corrected dataset based on the current sampled 
-  // values
-  virtual void updateBatchCorrectedData();
-  
-  // Used in determining problems - probably unnecessary now.
-  // virtual void checkPositiveDefinite(arma::uword r);
-  
-  // Mixture specific functions
-  virtual void metropolisStep() override;
-  virtual void sampleFromPriors() override;
-  virtual void calcBIC() override;
-  virtual arma::vec itemLogLikelihood(arma::vec x, arma::uword b) override;
+  // The cluster-covariance move of mvnSampler::metropolisStep():
+  // rMHStep() then sigmaMHStep().
+  virtual void updateClusterCovariance() override;
 
 };
 

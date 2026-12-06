@@ -59,12 +59,25 @@
 #' @param fixed Which items are fixed in their initial label. If not given,
 #' defaults to a vector of 0 meaning the model is run unsupervised.
 #' @param alpha The (symmetric) concentration parameter for the component
-#' weights \code{w} in the model, used as \code{rep(alpha, K_max)} to build
-#' \code{concentration}; only used if \code{concentration} (only available on
-#' \code{\link{batchSemiSupervisedMixtureModel}} directly) is not given. Also
-#' passed to \code{\link{generateInitialLabels}}'s stick-breaking prior
-#' \emph{only} to draw a starting clustering when \code{initial_labels} is
-#' not supplied - a different (GEM/Dirichlet-process) prior to the one above,
+#' weights \code{w} under \code{batch_weight_prior = "global"}, used as
+#' \code{rep(alpha, K_max)}; unused under partial pooling or the GP prior.
+#' Defaults to \code{1 / K_max}, so that surplus components are emptied:
+#' this is the finite approximation to a Dirichlet process with
+#' concentration 1 (Ishwaran & Zarepour, 2002) and the prior mean of the
+#' concentration that Malsiner-Walli, Fruhwirth-Schnatter & Grun (2016)
+#' recommend for sparse finite mixtures. Rousseau & Mengersen (2011) show
+#' that surplus components are emptied asymptotically when the
+#' concentration is below half the dimension of a component's parameters,
+#' which \code{alpha = 1} meets for \code{P > 1}, but Malsiner-Walli et al. found much
+#' smaller values necessary in finite samples. Under \code{alpha = 1} with
+#' 3 true clusters and \code{K_max = 8}, about 7.3 components stayed
+#' occupied, against 4.1 under \code{1 / K_max} (see
+#' \code{inst/experiments/overfitted_weight_priors.R} in the package's
+#' GitHub repository). Also passed to \code{\link{generateInitialLabels}}'s
+#' stick-breaking prior, when given, \emph{only} to draw a starting
+#' clustering when \code{initial_labels} is not supplied (a concentration of
+#' 1 is used there when \code{alpha} is \code{NULL}) - a different
+#' (GEM/Dirichlet-process) prior to the one above,
 #' but since it only chooses where the chain starts and not the model being
 #' fit, this does not bias the posterior; see
 #' \code{\link{generateInitialLabels}}.
@@ -123,7 +136,8 @@
 #' @param initial_batch_shift A $P x B$ matrix of initial values for the batch
 #' shift effect Defaults to draws from the prior distribution.
 #' @param initial_batch_scale A $P x B$ matrix of initial values for the batch
-#' scales Defaults to draws from the prior distribution.
+#' scales, each greater than 1 (the support of the batch scale). Defaults to
+#' draws from the prior distribution.
 #' @param initial_class_df A $K$ vector of initial values for the class degrees
 #' of freedom. Defaults to draws from the prior distribution.
 #' @param include_interaction Logical; if \code{TRUE}, add a batch x cluster
@@ -158,7 +172,7 @@
 #'   logit difference has standard deviation about 14, that of a
 #'   Dirichlet with concentration about 0.1). In a simulation with 3 true
 #'   clusters and \code{K_max = 8}, about 3.8 components stayed occupied
-#'   (4.1 under the earlier global Dirichlet(1/\code{K_max}) default, 7.3
+#'   (4.1 under the global prior with Dirichlet(1/\code{K_max}), 7.3
 #'   under Dirichlet(1)); sharpening \code{pp_mu_prior_sd} to 2.5 gave 4.8 and
 #'   to 1 gave 7.9. This is an empirical finding, not the Rousseau-Mengersen
 #'   guarantee (which is for a Dirichlet prior), it is from one setting, and
@@ -187,9 +201,14 @@
 #' \code{"gp"}. \code{gp_tau2} is the marginal variance (\code{"matern32"})
 #' or the innovation variance per unit of the rescaled [0, 1] coordinate
 #' (\code{"rw1"}, \code{"rw2"}); \code{gp_length_scale} is used only by
-#' \code{"matern32"}. \code{gp_tau2 = NULL} (the default) starts it at the
-#' mode of the kernel's own default prior (1, 20/3 and 500 for
-#' \code{"matern32"}, \code{"rw1"} and \code{"rw2"}). The two random-walk
+#' \code{"matern32"}. \code{gp_tau2 = NULL} (the default) sets it to 1,
+#' 20/3 and 500 for \code{"matern32"}, \code{"rw1"} and \code{"rw2"}: the
+#' modes of the two random-walk priors and, for \code{"matern32"}, close to
+#' the mode (4/3) of its InvGamma(2, 4) prior. \code{gp_length_scale = NULL}
+#' (the default) sets it to the mode of its prior, which is calibrated to the
+#' spacing of \code{batch_coordinates}; a value you give is used as it is.
+#' With \code{sample_gp_hyperparameters = FALSE} (the default) both are
+#' held at these values; otherwise the chain starts there. The two random-walk
 #' priors are inverse-gamma with shape 2 and mean 20 and 1500: on the unit
 #' time span they allow a change of about two logits over a fifth of it.
 #' @param gp_kernel The Gaussian process kernel when \code{batch_weight_prior}
@@ -311,7 +330,7 @@ runBatchMix <- function(X,
                         K_max = NULL,
                         initial_labels = NULL,
                         fixed = NULL,
-                        alpha = 1,
+                        alpha = NULL,
                         # -- MCMC control (auto-tuning is on by default - see Description) --
                         control = batchmixControl(),
                         auto_tune = TRUE,
@@ -349,7 +368,7 @@ runBatchMix <- function(X,
                         batch_weight_prior = NULL,
                         batch_coordinates = NULL,
                         gp_tau2 = NULL,
-                        gp_length_scale = 1.0,
+                        gp_length_scale = NULL,
                         gp_kernel = "rw1",
                         sample_gp_hyperparameters = FALSE,
                         pp_tau2_shape = 2.0,
@@ -412,7 +431,10 @@ runBatchMix <- function(X,
   }
 
   if (no_initial_partition_given) {
-    initial_labels <- generateInitialLabels(alpha, K_max, fixed, X = X)
+    # The starting labels keep the stick-breaking concentration of 1 they
+    # have always used unless alpha is given: a concentration of 1 / K_max
+    # would start almost every unlabelled item in one component.
+    initial_labels <- generateInitialLabels(if (is.null(alpha)) 1 else alpha, K_max, fixed, X = X)
   }
 
   mcmc_out <- batchSemiSupervisedMixtureModel(X,

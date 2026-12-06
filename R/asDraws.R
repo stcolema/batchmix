@@ -2,11 +2,35 @@
 # summaries, diagnostics and plots of the Stan workflow (posterior, bayesplot)
 # apply to batchmix output. The methods are registered when posterior is loaded.
 
+# Internal: the default burn in of a chain, in iterations: half the chain, or
+# the adaptation period of an auto-tuned chain if that is longer, since draws
+# taken while the proposals were still adapting do not come from one fixed
+# Markov kernel. An adaptation period as long as the chain is ignored.
+.defaultBurn <- function(chain) {
+  n_iter <- chain$n_iter
+  if (is.null(n_iter)) {
+    return(0)
+  }
+  burn <- floor(n_iter / 2)
+  n_burn <- chain$n_burn
+  if (isTRUE(chain$auto_tune) && !is.null(n_burn) && n_burn < n_iter) {
+    burn <- max(burn, n_burn)
+  }
+  burn
+}
+
+# Internal: the first saved draw after a burn in of `burn` iterations. The
+# sampler saves draw j at iteration j * thin, so the burn in covers
+# floor(burn / thin) saved draws, the number processMCMCChain() drops.
+.firstRetainedDraw <- function(burn, thin) {
+  as.integer(floor(burn / thin)) + 1L
+}
+
 # Internal: the indices of the stored samples of one chain that are retained.
 # This is the rule of assessConvergence() and calcBICM(): a chain already
 # trimmed by processMCMCChain() (it carries `pred`, or has fewer draws than the
-# sampler saved) keeps everything; otherwise the burn in is
-# `burn` iterations (default half of `n_iter`), whatever the thinning.
+# sampler saved) keeps everything; otherwise the burn in is `burn` iterations
+# (default .defaultBurn()).
 .batchmixRetainedDraws <- function(chain, burn = NULL) {
   n_saved <- nrow(chain$samples)
   n_iter <- chain$n_iter
@@ -15,8 +39,8 @@
   if (!is.null(chain$pred) || n_saved < floor(n_iter / thin)) {
     return(seq_len(n_saved))
   }
-  if (is.null(burn)) burn <- floor(n_iter / 2)
-  first <- max(1L, ceiling((burn + thin) / thin))
+  if (is.null(burn)) burn <- .defaultBurn(chain)
+  first <- .firstRetainedDraw(burn, thin)
   if (first > n_saved) {
     stop("A burn in of ", burn, " iterations leaves no saved samples (", n_saved,
       " were saved, thin = ", thin, ").",
@@ -165,7 +189,8 @@
 #' \code{\link{fitBatchMix}} / \code{\link{processMCMCChains}}
 #' (\code{batchmix_fit_list}).
 #' @param burn Number of iterations treated as burn in. The default is half of
-#' \code{n_iter}. Ignored for chains that have been through
+#' \code{n_iter}, or the adaptation period \code{n_burn} of an auto-tuned
+#' chain if that is longer. Ignored for chains that have been through
 #' \code{\link{processMCMCChain}}.
 #' @param batch Include the batch shifts and scales.
 #' @param weights Include the sorted normalised mixture weights.

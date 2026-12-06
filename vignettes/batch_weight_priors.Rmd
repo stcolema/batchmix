@@ -1,785 +1,385 @@
 ---
-title: "Correlated batch effects on class proportions: global, partial-pooling and GP weight priors"
-author: "batchmix"
+title: "Class proportions that differ between batches"
 output: rmarkdown::html_vignette
+description: |
+  When class proportions change from batch to batch, a model with one set
+  of proportions confuses composition with batch effect. Compares the
+  global, partially pooled and Gaussian-process priors on the batch
+  weights, with per-batch diagnostics, predictive checks and leave-one-out
+  comparison, and shows how the batch scales are pooled.
 vignette: >
-  %\VignetteIndexEntry{Correlated batch effects on class proportions: global, partial-pooling and GP weight priors}
+  %\VignetteIndexEntry{Class proportions that differ between batches}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, collapse = TRUE, comment = "#>", fig.width = 6.5, fig.height = 4.5)
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE, comment = "#>",
+  fig.width = 7, fig.height = 4, out.width = "100%"
+)
 ```
 
-## Purpose
-
-`batch_weight_prior` controls how the class/cluster mixing weights are
-allowed to vary across batches: `"global"` ties every batch to one shared
-weight vector, `"partial_pooling"` lets each batch have its own weight with
-no assumed order or structure (only exchangeable shrinkage towards a common
-mean), and `"gp"` places a Gaussian process over a batch coordinate (e.g.
-collection time), so batches close together are expected to have similar
-proportions. The GP is **not stationary by default** (`gp_kernel = "rw1"`, a
-random walk; `"rw2"` is an integrated Wiener process, i.e. a second-order
-random walk, and `"matern32"` the stationary kernel): see Section 3. **`"partial_pooling"` is the default** (for a single batch,
-where there is nothing to pool across, the default is `"global"`), and
-`"global"` - the default in earlier versions - now has to be requested.
-Two consequences are worth knowing before reading the comparison below.
-Under partial pooling the Dirichlet concentration `alpha`/`concentration`
-is not used. Surplus components (`K_max` above the number of clusters) are
-still largely emptied, but by a different mechanism: the default
-`pp_mu_prior_sd = 10` on the logits makes pairwise logit differences have a
-standard deviation of about 14, that of a Dirichlet with concentration about
-0.1, so it behaves like a sparse prior (with 3 true clusters and
-`K_max = 8`, about 3.8 components stayed occupied, against 4.1 under the old
-global default and 7.3 under Dirichlet(1); `inst/experiments/
-overfitted_weight_priors.R`). Sharpening `pp_mu_prior_sd` weakens that (4.8
-occupied at 2.5, 7.9 at 1), and it is an empirical finding from one setting,
-not the Rousseau-Mengersen guarantee, which is for Dirichlet priors. The
-weights are a softmax of `K` logits with the same prior for every class (no
-reference class), so the prior is exchangeable over clusters; an earlier
-parameterisation against a reference class made the last cluster a priori much
-less likely to dominate (0.008 against 0.14 for each other cluster at
-`K_max = 8`). And the default also
-partially pools the batch *scales* (`sample_s_scale = TRUE`; Section 8),
-so every fit in this vignette does so, and the three fits differ only in
-their weight prior. The getting-started and covariance-model vignettes cover the
-mean/covariance side of batch correction; this one is specifically about
-the *proportions*, using a
-scenario designed so the three choices disagree with each other.
-
-**Scenario.** Twelve assay batches (e.g. an ELISA seroprevalence panel)
-are collected at irregular points across a two-year surveillance window -
-enough batches to trace out an actual epidemic curve, not just a single
-before/after step. The true proportion of positives follows that curve:
-
-- **Baseline**: low and quiet before anything has happened.
-- **Outbreak onset**: a genuine discontinuity - prevalence jumps, it does
-  not ramp up smoothly - followed by **spread**, a rapid rise to a peak.
-- **Intervention**: prevalence declines from the peak.
-- **Solution**: the decline settles at a controlled level - still above
-  the original baseline (an outbreak does not usually erase itself back to
-  zero), but well below the peak.
-- **Second wave**: a second discontinuity later in the window - a smaller
-  jump than the first, since some combination of immunity and awareness
-  usually blunts a second wave - followed by its own partial rise and
-  decline.
-
-Two genuine discontinuities, not one, is deliberate: it gives
-`partial_pooling` and `gp` two separate chances to be tested against a
-regime change, rather than one, and lets the second (smaller, later) jump
-be checked against the first.
-
-This is what the three `batch_weight_prior` choices disagree about:
-`"global"` cannot represent any of this curve, `"partial_pooling"` can
-represent a jump immediately with no assumption about batch order, and
-`"gp"` assumes nearby batches have similar proportions - an assumption
-each genuine discontinuity violates right at its boundary, making the
-batches immediately after each jump the hardest for `"gp"` to get right,
-even though it is the only one of the three built to use real
-collection-time information at all.
-
-Separately, and **not** tied to collection time at all, each batch's own
-assay readout carries independent measurement noise (an additive shift and
-a multiplicative scale, standing in for reagent-lot and instrument
-calibration variation) - a batch run in month 3 is exactly as likely to be
-a noisy run as one run in month 20. This is a deliberate change from an
-early design of this vignette, where both the assay noise and the true
-prevalence varied smoothly with time together: with the two entangled, it
-was never clear whether `"gp"`'s use of collection time was tracking the
-epidemic curve it is meant to track, or incidentally also picking up
-assay drift that happened to correlate with time. Decoupling them means
-any advantage `"gp"` shows below is specifically about the proportions,
-not a side effect of the assay noise also being smooth in time.
-
-```{r libs, message=FALSE}
+```{r libraries, message = FALSE}
 library(batchmix)
 library(ggplot2)
+
+okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#0072B2", "#D55E00", "#CC79A7", "#000000")
+options(ggplot2.discrete.colour = okabe_ito, ggplot2.discrete.fill = okabe_ito)
+theme_set(theme_minimal(base_size = 11))
 ```
 
-## 1. Simulate the data
+Batches often differ in what they contain, not only in how they measure it.
+Samples run in a serology assay during an epidemic contain more
+seropositives at its peak; a clinic's batches reflect who attended that
+week. A model that gives every batch the same class proportions must then
+explain each batch's composition some other way: as a batch shift, or by
+misclassifying items. `batch_weight_prior` sets how the proportions may vary:
 
-`generateBatchData()` cannot produce this scenario (it has no notion of a
-time-varying batch effect or batch-specific class proportions), so the data
-is simulated directly. Batch collection times are irregular - drawn at
-random over a 24-unit window, not evenly spaced - since that is what
-`batch_weight_prior = "gp"` is built for, and it is worth noting
-that the model uses genuine inter-batch distances, not just batch order.
+| `batch_weight_prior` | Assumption | Use when |
+|---|---|---|
+| `"global"` | one set of proportions for every batch | the design fixes the composition, e.g. balanced plates |
+| `"partial_pooling"` (default) | each batch has its own proportions, drawn around a shared composition that is estimated | composition may vary, with no known structure |
+| `"gp"` | proportions change smoothly with a batch coordinate such as collection time | batches are ordered in time or space |
 
-```{r simSetup}
+This vignette fits all three to data whose composition changes over time,
+and shows how to:
+
+1. check convergence of the per-batch proportions, not only of the
+   likelihood;
+2. compare the estimated proportions, with their uncertainty, to the truth;
+3. detect a wrong weight prior with a per-batch predictive check and with
+   leave-one-out cross-validation;
+4. read the partially pooled batch scales.
+
+The `batchmix_workflow` vignette covers the general workflow, which this one
+assumes.
+
+## The data
+
+Twelve batches of serology data are collected at irregular times over two
+years. The proportion seropositive follows an epidemic: low at first, a
+sudden outbreak, decline after an intervention, then a smaller second wave.
+Each batch also has its own assay shift and variance inflation, unrelated to
+time. In each batch the four most clearly negative and four most clearly
+positive samples are confirmed independently, as a lab's controls would be.
+The simulation code is in the appendix.
+
+```{r simulate, ref.label = "simulation", include = FALSE}
+```
+
+```{r prevalenceCurve, fig.height = 3, fig.cap = "True proportion seropositive (line) and the twelve batches (points)."}
+curve_df <- data.frame(time = seq(0, 24, by = 0.05))
+curve_df$p <- prevalence(curve_df$time)
+
+ggplot(curve_df, aes(time, p)) +
+  geom_line(colour = "grey50") +
+  geom_point(data = data.frame(time = time, p = p_true), size = 2.5) +
+  labs(x = "Collection time (months)", y = "Proportion seropositive") +
+  ylim(0, 1)
+```
+
+```{r rawData, fig.height = 5, fig.cap = "The data by batch, in collection order. The two classes overlap, and each batch is shifted and spread differently."}
+raw_df <- data.frame(
+  X1 = X[, 1], X2 = X[, 2],
+  class = factor(true_class, labels = c("negative", "positive")),
+  batch = factor(paste0("Batch ", batch, " (t = ", time[batch], ")"),
+    levels = paste0("Batch ", seq_len(B), " (t = ", time, ")")
+  )
+)
+
+ggplot(raw_df, aes(X1, X2, colour = class, shape = class)) +
+  geom_point(alpha = 0.7, size = 1) +
+  facet_wrap(~batch, ncol = 4) +
+  labs(x = "Readout 1", y = "Readout 2", colour = NULL, shape = NULL) +
+  theme(legend.position = "bottom")
+```
+
+## 1. Fit the three models
+
+The models differ only in `batch_weight_prior`. The GP takes the collection
+times through `batch_coordinates`; its default kernel, a random walk
+(`gp_kernel = "rw1"`), suits an epidemic because it does not pull the
+proportions back to a long-run level, and `sample_gp_hyperparameters = TRUE`
+estimates how quickly the proportions may change (`?runBatchMix`).
+
+```{r fit}
+n_iter <- 12000
+burn <- n_iter / 2
+initial_labels <- generateInitialLabels(1, K = 2, fixed = fixed, labels = known_class)
+
+fit_weights <- function(prior, ...) {
+  fitBatchMix(
+    X,
+    n_chains = 4, n_iter = n_iter, thin = 20,
+    batch_vec = batch, type = "MVN", K_max = 2,
+    initial_labels = initial_labels, fixed = fixed,
+    batch_weight_prior = prior, verbose = FALSE, ...
+  )
+}
+
+fits <- list(
+  global = fit_weights("global"),
+  partial_pooling = fit_weights("partial_pooling"),
+  gp = fit_weights("gp", batch_coordinates = time, sample_gp_hyperparameters = TRUE)
+)
+```
+
+## 2. Check convergence of what you will report
+
+The convergence report on each fit uses the complete-data log-likelihood.
+That is necessary but not sufficient here: the quantity of interest is each
+batch's proportion seropositive, and it is only weakly identified, by about
+80 overlapping items and eight controls per batch. Check it directly, with
+`rankNormalizedRhat()` on the retained draws.
+
+```{r convergence}
+weight_rhat <- function(f) {
+  n_saved <- dim(f[[1]]$w_batch)[3]
+  keep <- (n_saved / 2 + 1):n_saved
+  sapply(seq_len(B), function(b) {
+    rankNormalizedRhat(sapply(f, function(ch) ch$w_batch[b, 2, keep]))$rhat
+  })
+}
+
+round(data.frame(
+  likelihood_rhat = sapply(fits, function(f) attr(f, "convergence")$rhat),
+  max_batch_proportion_rhat = c(NA, max(weight_rhat(fits$partial_pooling)), max(weight_rhat(fits$gp)))
+), 2)
+```
+
+```{r convergenceValues, include = FALSE}
+rhat_pp <- max(weight_rhat(fits$partial_pooling))
+rhat_gp <- max(weight_rhat(fits$gp))
+rhat_gp_lik <- attr(fits$gp, "convergence")$rhat
+```
+
+The global model has no per-batch proportions to check. Under partial
+pooling the largest per-batch $\hat{R}$ is `r round(rhat_pp, 2)`: close, but
+above the 1.01 threshold, so a published analysis would run longer. The GP's
+likelihood $\hat{R}$ of `r sprintf("%.2f", rhat_gp_lik)` would pass a casual check,
+yet its per-batch proportions reach `r round(rhat_gp, 2)`: the chains
+disagree about the very quantities the model exists to estimate. The GP
+couples each batch's proportion to its neighbours', and its sampler moves
+through that correlated space slowly; in our runs, 20,000 iterations still
+left $\hat{R}$ above 1.5. Treat GP estimates as
+unconverged until their per-batch $\hat{R}$ is close to 1, and fall back on
+partial pooling if a run of practical length does not get there. The rest of
+this vignette shows the GP for comparison but draws conclusions from the
+other two models only.
+
+## 3. Estimated proportions
+
+```{r proportions, fig.height = 3.2, fig.cap = "Proportion seropositive per batch: posterior means with 90% intervals (black) and the truth (orange circles). The GP panel is from unconverged chains."}
+proportion_draws <- function(f) {
+  proc <- processMCMCChains(f, burn)
+  if (is.null(proc[[1]]$w_batch)) {
+    w <- unlist(lapply(proc, function(p) p$weights[, 2] / rowSums(p$weights)))
+    matrix(w, nrow = length(w), ncol = B)
+  } else {
+    do.call(rbind, lapply(proc, function(p) t(p$w_batch[, 2, ])))
+  }
+}
+
+prop_df <- do.call(rbind, lapply(names(fits), function(m) {
+  w <- proportion_draws(fits[[m]])
+  data.frame(
+    model = m, time = time, truth = p_true,
+    mean = colMeans(w),
+    lower = apply(w, 2, quantile, 0.05),
+    upper = apply(w, 2, quantile, 0.95)
+  )
+}))
+prop_df$model <- factor(prop_df$model, levels = names(fits))
+
+ggplot(prop_df, aes(time)) +
+  geom_line(data = curve_df, aes(y = p), colour = "grey75") +
+  geom_point(aes(y = truth), colour = okabe_ito[1], shape = 1, size = 3, stroke = 1.1) +
+  geom_pointrange(aes(y = mean, ymin = lower, ymax = upper), size = 0.2) +
+  facet_wrap(~model, nrow = 1) +
+  labs(x = "Collection time (months)", y = "Proportion seropositive") +
+  ylim(0, 1)
+```
+
+The global model estimates one proportion for every batch,
+`r round(prop_df$mean[prop_df$model == "global"][1], 2)` (the proportion
+seropositive over all samples is `r round(mean(true_class == 2), 2)`), and its
+narrow interval expresses confidence in a quantity that does not exist. Partial pooling follows the epidemic without being told the batch
+order. Its intervals are wide where a batch's data say little, and each
+batch is pulled towards the shared composition, most visibly at the extremes
+of the curve.
+
+## 4. Detecting the wrong prior
+
+The truth is unknown in a real analysis, so the global model's failure has to
+be visible in the data. Its replicates share one composition, so they should
+misplace the share of high-scoring samples in batches far from the average.
+The statistic below uses only observed quantities: in each batch, the
+fraction of samples whose summed readouts exceed the midpoint between that
+batch's negative and positive controls.
+
+```{r ppc, fig.height = 3.6, fig.cap = "Per-batch posterior predictive check. Black points are the observed fractions; grey bars are the central 90% of replicates."}
+score <- rowSums(X)
+controls <- tapply(score[fixed == 1], list(batch[fixed == 1], known_class[fixed == 1]), mean)
+threshold <- rowMeans(controls)
+fraction_high <- function(Y) tapply(rowSums(Y) > threshold[batch], batch, mean)
+
+ppc_df <- do.call(rbind, lapply(c("global", "partial_pooling"), function(m) {
+  reps <- do.call(c, lapply(fits[[m]], simulatePosteriorPredictive,
+    batch_vec = batch, n_draws = 50, burn = burn
+  ))
+  stat <- sapply(reps, function(r) fraction_high(r$X))
+  data.frame(
+    model = m, batch = factor(seq_len(B)),
+    observed = fraction_high(X),
+    lower = apply(stat, 1, quantile, 0.05),
+    upper = apply(stat, 1, quantile, 0.95)
+  )
+}))
+
+ggplot(ppc_df, aes(y = batch)) +
+  geom_linerange(aes(xmin = lower, xmax = upper), linewidth = 2.5, colour = "grey75") +
+  geom_point(aes(x = observed), size = 1.5) +
+  facet_wrap(~model) +
+  labs(x = "Fraction above the controls' midpoint", y = "Batch")
+
+misses <- tapply(with(ppc_df, observed < lower | observed > upper), ppc_df$model, sum)
+```
+
+The global model misses batches
+`r knitr::combine_words(as.character(ppc_df$batch[ppc_df$model == "global" & (ppc_df$observed < ppc_df$lower | ppc_df$observed > ppc_df$upper)]))`,
+where the true proportion seropositive is far below its single estimate;
+partial pooling misses `r misses["partial_pooling"]` of `r B`. A per-batch
+check can only flag batches whose composition is far from the average, so
+it is a coarse test. Leave-one-out cross-validation pools the evidence over
+every item and reaches the same verdict:
+
+```{r loo, eval = requireNamespace("loo", quietly = TRUE)}
+loo_fit <- function(f) {
+  ll <- pointwiseLogLik(f, X, batch, fixed = fixed)
+  loo::loo(ll, r_eff = loo::relative_eff(exp(ll), chain_id = attr(ll, "chain_id")))
+}
+loo::loo_compare(list(
+  partial_pooling = loo_fit(fits$partial_pooling),
+  global = loo_fit(fits$global)
+))
+```
+
+The wrong prior also costs classifications:
+
+```{r accuracy}
+unlabelled <- fixed == 0
+high_prevalence <- p_true[batch] > 0.4
+accuracy <- function(f, items) {
+  pred <- predictFromMultipleChains(f, burn)$pred
+  mean(pred[items] == true_class[items])
+}
+round(sapply(fits[c("global", "partial_pooling")], function(f) c(
+  all_unlabelled = accuracy(f, unlabelled),
+  high_prevalence_batches = accuracy(f, unlabelled & high_prevalence)
+)), 3)
+```
+
+## 5. Pooled batch scales
+
+By default the batch scales are pooled too (`sample_s_scale = TRUE`): each
+batch's variance inflation $S_{b,p}$ is drawn from a common prior,
+$S_{b,p} - 1 \sim \mathrm{InvGamma}(\rho, \theta)$, whose concentration
+$\rho$ is estimated. A large $\rho$ means the batches inflate the variance by
+similar amounts.
+
+```{r rho}
+proc_pp <- processMCMCChain(getBestChain(fits$partial_pooling), burn)
+round(quantile(proc_pp$rho, c(0.05, 0.5, 0.95)), 2)
+```
+
+Its prior, $\rho - 2 \sim \mathrm{Gamma}(2, 1)$, has the 90% interval
+`r paste(round(2 + qgamma(c(0.05, 0.95), 2, 1), 2), collapse = " to ")`.
+The posterior is barely narrower: twelve batches say little about how alike
+batches are, so the prior on $\rho$ (`s_scale_shape`, `s_scale_rate`) matters
+more than its default suggests.
+
+As the `batchmix_workflow` vignette shows, only the scales' ratios between
+batches are identified: the overall level trades off against the class
+variances and is set by the prior. Compare the scales relative to their
+geometric mean:
+
+```{r scales, fig.width = 4, fig.height = 3.5, out.width = "60%", fig.cap = "Batch scales relative to their geometric mean. Points near the dashed line are recovered."}
+relative <- function(s) s / exp(mean(log(s)))
+scale_df <- data.frame(
+  truth = relative(scale_true),
+  estimate = relative(colMeans(proc_pp$scale_est))
+)
+
+ggplot(scale_df, aes(truth, estimate)) +
+  geom_abline(linetype = "dashed", colour = "grey50") +
+  geom_point(size = 2) +
+  coord_equal() +
+  labs(x = "True relative scale", y = "Estimated relative scale")
+```
+
+The relative scales are largely recovered, with the largest pulled slightly
+towards the others, as pooling intends. Set `sample_s_scale = FALSE` to fix $\rho$
+and $\theta$ instead; this is also the right choice for a single batch,
+which has nothing to pool.
+
+## Summary
+
+- Use `"partial_pooling"` (the default) unless the design guarantees equal
+  composition. When composition does vary, the global prior confuses it
+  with batch effect, misfits the per-batch data and misclassifies.
+- Check convergence of the per-batch proportions directly. The likelihood
+  $\hat{R}$ can look fine while they have not converged.
+- The GP prior encodes an ordering, but on these data its sampler did not
+  converge in a practical run length. Use it only when its per-batch
+  $\hat{R}$ is close to 1.
+- Detect a wrong weight prior with a per-batch predictive check built from
+  observable quantities, and with `loo`.
+- Under partial pooling the Dirichlet `alpha` is unused. Surplus components
+  (`K_max` above the number of classes) are still mostly left empty by the
+  diffuse default `pp_mu_prior_sd`; `?runBatchMix` gives the details.
+
+## Appendix: simulating the data
+
+```{r simulation, eval = FALSE}
 set.seed(2024)
-
 B <- 12
-time_points <- sort(round(runif(B, 0, 24), 2))
-cat("Batch collection times:", time_points, "\n")
-cat("Gaps between consecutive batches:", round(diff(time_points), 2), "\n")
-```
+time <- sort(round(runif(B, 0, 24), 1)) # irregular collection times
 
-```{r epiCurve}
-# The epidemic curve described above, as a piecewise-linear function of
-# time with two genuine discontinuities (the jumps at outbreak_t and
-# wave2_t are between the two adjacent *branches* of the ifelse(), not a
-# smooth transition): baseline -> outbreak jump -> spread -> intervention
-# decline -> solution plateau -> second-wave jump -> rise -> partial
-# decline. Every batch's true prevalence is this curve evaluated at that
-# batch's own (irregular) collection time, so which batches happen to fall
-# near a discontinuity is data-driven, not hand-picked.
-outbreak_t <- 6 # first discontinuity: outbreak onset
-peak_t <- 10 # spread ends / intervention-driven decline begins
-solution_t <- 16 # decline reaches the post-intervention "solution" level
-wave2_t <- 18 # second discontinuity: second-wave onset
-wave2_peak_t <- 21 # second wave's own rise ends
-end_t <- 24
-
-p_baseline <- 0.05
-p_outbreak_start <- 0.30 # jumps straight here at outbreak_t, no ramp
-p_peak <- 0.70
-p_solution <- 0.15 # above p_baseline, well below p_peak
-p_wave2_start <- 0.40 # jumps straight here at wave2_t, no ramp
-p_wave2_peak <- 0.55 # a smaller second wave than the first
-p_final <- 0.25 # partial resolution by the end of the window
-
-true_prevalence <- function(t) {
-  ifelse(t < outbreak_t, p_baseline,
-    ifelse(t < peak_t, p_outbreak_start + (p_peak - p_outbreak_start) * (t - outbreak_t) / (peak_t - outbreak_t),
-      ifelse(t < solution_t, p_peak + (p_solution - p_peak) * (t - peak_t) / (solution_t - peak_t),
-        ifelse(t < wave2_t, p_solution,
-          ifelse(t < wave2_peak_t, p_wave2_start + (p_wave2_peak - p_wave2_start) * (t - wave2_t) / (wave2_peak_t - wave2_t),
-            p_wave2_peak + (p_final - p_wave2_peak) * (t - wave2_peak_t) / (end_t - wave2_peak_t)
-          )
+# Outbreak at 6 months, peak at 10, intervention to 16, second wave at 18
+prevalence <- function(t) {
+  ifelse(t < 6, 0.05,
+    ifelse(t < 10, 0.30 + 0.40 * (t - 6) / 4,
+      ifelse(t < 16, 0.70 - 0.55 * (t - 10) / 6,
+        ifelse(t < 18, 0.15,
+          ifelse(t < 21, 0.40 + 0.15 * (t - 18) / 3, 0.55 - 0.30 * (t - 21) / 3)
         )
       )
     )
   )
 }
+p_true <- prevalence(time)
 
-true_p1 <- true_prevalence(time_points)
+n_b <- rpois(B, 80)
+N <- sum(n_b)
+batch <- rep(seq_len(B), n_b)
+true_class <- rbinom(N, 1, p_true[batch]) + 1 # 1 = negative, 2 = positive
 
-# The batch immediately at-or-after each discontinuity - the hardest single
-# batch for "gp" to get right at that jump, and the pair this vignette's
-# diagnostics and predictive checks below focus on, generalised to
-# whichever batches this random draw of irregular times actually produced
-# (rather than a fixed index that would only be valid for one specific
-# draw).
-outbreak_batch_idx <- which(time_points >= outbreak_t)[1]
-wave2_batch_idx <- which(time_points >= wave2_t)[1]
+mu <- rbind(c(0, 0), c(2, 2))
+shift_true <- rnorm(B, 0.3, 0.6) # assay shift, unrelated to time
+scale_true <- 1 + exp(rnorm(B, -1, 0.6)) # variance inflation
+noise <- matrix(rnorm(N * 2), N, 2)
+X <- mu[true_class, ] + noise * sqrt(scale_true[batch]) + shift_true[batch]
 
-cat(
-  "Batch", outbreak_batch_idx, "(t =", time_points[outbreak_batch_idx],
-  ") is first to land at/after the outbreak jump at t =", outbreak_t,
-  "- true P(positive) goes from", round(true_prevalence(outbreak_t - 0.01), 2),
-  "just before to", round(true_p1[outbreak_batch_idx], 2), "there.\n"
-)
-cat(
-  "Batch", wave2_batch_idx, "(t =", time_points[wave2_batch_idx],
-  ") is first to land at/after the second-wave jump at t =", wave2_t,
-  "- true P(positive) goes from", round(true_prevalence(wave2_t - 0.01), 2),
-  "just before to", round(true_p1[wave2_batch_idx], 2), "there.\n"
-)
-```
-
-A GP has no time-based warning that either jump is about to happen: right
-up until the batch that lands at or after each discontinuity, the
-smoothest reasonable extrapolation from every earlier batch is to continue
-the local trend.
-
-```{r simSetupContinued}
-K <- 2 # seronegative (0) / seropositive (1)
-P <- 2 # two correlated assay readouts
-
-# True, batch-free class means: fixed - the biology itself does not change
-# over time, only what is measured does. Only 2 units apart per feature
-# (not the much wider gap - e.g. 5 units - a first attempt might pick):
-# with classes this close, an individual item's likelihood is genuinely
-# ambiguous near the boundary, which is what lets the batch-specific class
-# weight actually swing a classification - at a wide separation, the
-# likelihood alone resolves almost every item regardless of which weight
-# prior is used, and the three choices this vignette compares would look
-# nearly identical downstream (a weaker, less informative demonstration).
-mu_true <- rbind(c(0, 0), c(2, 2))
-class_sd <- 1.0
-
-# Per-batch assay noise (reagent-lot/instrument calibration variation):
-# drawn independently per batch, deliberately NOT a function of collection
-# time (see the Purpose section above for why) - an additive shift and a
-# multiplicative scale on top of each batch's readout. Only the scale
-# affects how separable the two classes look (an additive shift moves both
-# classes by the same amount). The scale is 1 (S_loc's own lower bound)
-# plus a log-normal excess: mostly modest inflation (median exp(-1) =
-# 0.37, so a typical batch's variance is inflated by a bit over a third),
-# but log-normal's right tail lets an occasional batch be substantially
-# noisier than the rest, which a bounded distribution (e.g. abs(rnorm())
-# alone) would not produce as naturally.
-batch_shift_true <- rnorm(B, mean = 0.3, sd = 0.6)
-batch_scale_true <- 1 + exp(rnorm(B, mean = -1.0, sd = 0.6)) # S_loc has support [1, Inf)
-```
-
-```{r simGenerate}
-# Batch sizes vary too - a real surveillance programme does not draw
-# exactly the same number of samples every time it runs the assay. Each
-# batch's own n_per_batch[b] is what generates and indexes that batch's
-# rows below; N is the SUM across batches, not a per-batch count times B
-# (that would badly overcount the total, and every array below has to be
-# sized by the true total or the indexing runs off the end).
-n_per_batch <- rpois(B, 80)
-N <- sum(n_per_batch)
-
-X_obs <- matrix(0, N, P)
-X_true <- matrix(0, N, P)
-labels_true <- integer(N)
-batch_vec <- integer(N)
-
-row_i <- 1
+# Controls: the four most extreme samples of each class in each batch
+score <- rowSums(X)
+fixed <- integer(N)
 for (b in seq_len(B)) {
-  n1 <- rbinom(1, n_per_batch[b], true_p1[b])
-  n0 <- n_per_batch[b] - n1
-  cls <- c(rep(0, n0), rep(1, n1))
-  for (k in cls) {
-    z <- rnorm(P, mean = mu_true[k + 1, ], sd = class_sd)
-    X_true[row_i, ] <- z
-    # batch_scale_true is a variance-inflation factor, matching how the
-    # fitted model applies S_b to the covariance linearly (Var = class_sd^2
-    # * batch_scale) - hence sqrt() here, not a direct SD multiplier.
-    X_obs[row_i, ] <- (z - mu_true[k + 1, ]) * sqrt(batch_scale_true[b]) +
-      mu_true[k + 1, ] + batch_shift_true[b]
-    labels_true[row_i] <- k
-    batch_vec[row_i] <- b - 1
-    row_i <- row_i + 1
+  for (k in 1:2) {
+    idx <- which(batch == b & true_class == k)
+    ord <- if (k == 1) order(score[idx]) else order(-score[idx])
+    fixed[idx[ord][seq_len(min(4, length(idx)))]] <- 1L
   }
 }
+known_class <- ifelse(fixed == 1, true_class, NA)
 ```
-
-**Semi-supervised labels: the extremes, not a random sample.** Rather than
-labelling a random subset (`generateBatchData()`'s usual `frac_known`),
-here the "confirmed" items are the most extreme observed values within
-each true class, per batch - the items a lab would realistically have
-independent confirmatory testing for (e.g. a panel's positive/negative
-controls), not an arbitrary sample of the whole run. This is done
-per-batch rather than pooling extremes across the whole dataset, since the
-batches with the most severe drift would otherwise dominate which items
-count as "extreme" and leave some batches with no anchor at all.
-
-```{r fixedLabels}
-score <- X_obs[, 1] + X_obs[, 2] # a simple separating projection
-n_fixed_per_class_per_batch <- 4
-
-fixed <- rep(0L, N)
-for (b in 0:(B - 1)) {
-  bidx <- which(batch_vec == b)
-  neg_idx <- bidx[labels_true[bidx] == 0]
-  pos_idx <- bidx[labels_true[bidx] == 1]
-  extreme_neg <- neg_idx[order(score[neg_idx])][seq_len(min(n_fixed_per_class_per_batch, length(neg_idx)))]
-  extreme_pos <- pos_idx[order(-score[pos_idx])][seq_len(min(n_fixed_per_class_per_batch, length(pos_idx)))]
-  fixed[c(extreme_neg, extreme_pos)] <- 1L
-}
-cat("Fixed (confirmed-label) items per batch and class:\n")
-print(table(batch = batch_vec[fixed == 1] + 1, class = labels_true[fixed == 1]))
-```
-
-## 2. Visualise the data, with and without the batch effect
-
-```{r simViz}
-plot_df <- data.frame(
-  X1 = X_obs[, 1], X2 = X_obs[, 2],
-  X1_true = X_true[, 1], X2_true = X_true[, 2],
-  class = factor(labels_true, labels = c("negative", "positive")),
-  batch = factor(batch_vec + 1),
-  fixed = factor(fixed, labels = c("unlabelled", "confirmed"))
-)
-
-ggplot(plot_df, aes(X1, X2, colour = batch)) +
-  geom_point(alpha = 0.6) +
-  labs(title = "Observed data, coloured by batch", subtitle = "Batches visibly shifted/rescaled from each other, independently of collection order") +
-  theme_minimal()
-
-ggplot(plot_df, aes(X1, X2, colour = class, shape = fixed, alpha = fixed)) +
-  geom_point() +
-  scale_alpha_manual(values = c(unlabelled = 0.35, confirmed = 1)) +
-  labs(
-    title = "Observed data, coloured by true class",
-    subtitle = "The two classes overlap far more in the noisiest batches (random per batch); confirmed labels are the extremes"
-  ) +
-  theme_minimal()
-
-ggplot(plot_df, aes(X1_true, X2_true, colour = class)) +
-  geom_point(alpha = 0.6) +
-  labs(
-    title = "True batch-free data, coloured by class",
-    subtitle = "The underlying biology: always well separated, regardless of batch"
-  ) +
-  theme_minimal()
-```
-
-```{r trueProportionViz}
-prop_df <- data.frame(batch = factor(1:B), time = time_points, true_p1 = true_p1)
-curve_grid <- data.frame(time = seq(0, end_t, length.out = 400))
-curve_grid$true_p1 <- true_prevalence(curve_grid$time)
-
-ggplot(prop_df, aes(time, true_p1)) +
-  geom_line(data = curve_grid, colour = "grey50", linetype = "dashed") +
-  geom_point(aes(colour = batch), size = 3) +
-  geom_vline(xintercept = c(outbreak_t, wave2_t), linetype = "dotted", colour = "grey40") +
-  labs(
-    title = "True per-batch positive-class proportion",
-    subtitle = "Baseline, outbreak + spread, intervention to a solution level, then a second wave (dotted lines: the two discontinuities)",
-    x = "Batch collection time", y = "True P(positive)"
-  ) +
-  ylim(0, 1) +
-  theme_minimal()
-```
-
-## 3. Fit three models
-
-Identical in every respect (data, labels, `type = "MVN"`, and the default
-partial pooling of the batch scales) except `batch_weight_prior`. For `"gp"`, `batch_coordinates` is the actual
-collection time (not batch index), and `sample_gp_hyperparameters = TRUE`
-lets the innovation variance (how fast the logit trend can bend) be
-estimated rather than fixed, since there is no reason to assume any
-particular smoothness in advance. Four chains per model, so agreement
-between chains can be checked before trusting any of it (Section 4).
-
-The GP uses the default `gp_kernel = "rw1"`. A stationary kernel
-(`"matern32"`) assumes the logit weights fluctuate around a fixed long-run
-level with constant variance, so it shrinks towards that level wherever data
-are sparse and forecasts revert to it; for an epidemic there is no such
-level. `"rw1"` is a random walk with a diffuse level: its prior variance grows
-with time, the logit weight moves by independent increments (so abrupt
-changes cost no more than gradual ones of the same size), forecasts hold the
-last level and their uncertainty widens with the distance from the last
-batch. `"rw2"` is a second-order random walk (the continuous-time analogue is
-a cubic smoothing spline) with a diffuse level and slope: smoother, but it
-extrapolates the local trend and fits abrupt changes less well. Coordinates
-are rescaled to the unit interval, so `gp_tau2` is the innovation variance
-per full time span (its prior scale depends on the kernel; see
-`?runBatchMix`), and a new batch passed to `predictNewBatch()` may not
-precede the earliest batch. Neither non-stationary kernel has a length
-scale, so `gp_length_scale` is ignored for them.
-
-```{r fitModels}
-n_chains <- 4
-n_iter <- 1000
-thin <- 15
-n_burn0 <- 300
-
-init_labels <- labels_true
-init_labels[fixed == 0] <- sample(0:(K - 1), sum(fixed == 0), replace = TRUE)
-
-out_global <- fitBatchMix(X_obs, n_chains, n_iter, thin, batch_vec + 1, "MVN",
-  initial_labels = init_labels, fixed = fixed,
-  control = batchmixControl(n_burn = n_burn0),
-  batch_weight_prior = "global" # the default before partial pooling was introduced
-)
-
-out_pp <- fitBatchMix(X_obs, n_chains, n_iter, thin, batch_vec + 1, "MVN",
-  initial_labels = init_labels, fixed = fixed,
-  control = batchmixControl(n_burn = n_burn0),
-  batch_weight_prior = "partial_pooling" # the default; stated here for clarity
-)
-
-out_gp <- fitBatchMix(X_obs, n_chains, n_iter, thin, batch_vec + 1, "MVN",
-  initial_labels = init_labels, fixed = fixed,
-  control = batchmixControl(n_burn = n_burn0),
-  batch_weight_prior = "gp", batch_coordinates = time_points,
-  sample_gp_hyperparameters = TRUE
-)
-```
-
-## 4. MCMC diagnostics
-
-Each fit already carries its own rank-normalized split-\(\hat{R}\)/ESS
-report on the complete-data log-likelihood (`fitBatchMix()` computes this
-automatically whenever `n_chains >= 2` - see `?assessConvergence`):
-
-```{r printFits}
-out_global
-out_pp
-out_gp
-```
-
-```{r diagPlots}
-plotAcceptanceRates(out_global)
-plotAcceptanceRates(out_pp)
-plotAcceptanceRates(out_gp)
-
-plotLikelihoods(out_pp)
-plotLikelihoods(out_gp)
-```
-
-Per-batch weights under partial pooling and, especially, a Gaussian
-process over irregular time points are a harder target than a single
-global weight - a batch's positive-class weight is only weakly identified
-by that batch's own (often heavily overlapping) data plus a handful of
-confirmed labels, so it is worth checking convergence explicitly for this
-quantity too, not only for the overall likelihood the reports above cover.
-`rankNormalizedRhat()` (the same rank-normalized, folded diagnostic behind
-the reports above) is exported and works directly on any raw sampled
-quantity such as this one:
-
-```{r rhat}
-discontinuity_weight_rhat <- function(out, label, batch_idx, jump_name) {
-  # This batch's positive-class weight: the first batch at/after a genuine
-  # discontinuity, and so among the hardest for either of these two priors
-  # to pin down. Not checked for "global": every batch is identical by
-  # construction there, so a per-batch Rhat tests nothing beyond the
-  # likelihood report above.
-  w_b <- sapply(out, function(ch) ch$w_batch[batch_idx, 2, ])
-  half <- seq(floor(nrow(w_b) / 2) + 1, nrow(w_b))
-  cat(label, "Rhat, batch", batch_idx, paste0("(", jump_name, ")"), "positive-class weight:",
-      round(rankNormalizedRhat(w_b[half, ])$rhat, 3), "\n")
-}
-
-discontinuity_weight_rhat(out_pp, "partial_pooling", outbreak_batch_idx, "outbreak")
-discontinuity_weight_rhat(out_gp, "gp", outbreak_batch_idx, "outbreak")
-discontinuity_weight_rhat(out_pp, "partial_pooling", wave2_batch_idx, "second wave")
-discontinuity_weight_rhat(out_gp, "gp", wave2_batch_idx, "second wave")
-```
-
-If any diagnostic above is still well above the usual ~1.01 rule of thumb,
-the right move is to run longer via `continueChains()` before trusting
-anything downstream - not to explain it away.
-
-```{r continueChains}
-n_iter_new <- 5000
-
-out_global <- continueChains(out_global, X_obs, fixed, batch_vec + 1, n_iter_new, keep_old_samples = TRUE)
-out_pp <- continueChains(out_pp, X_obs, fixed, batch_vec + 1, n_iter_new, keep_old_samples = TRUE)
-out_gp <- continueChains(out_gp, X_obs, fixed, batch_vec + 1, n_iter_new, keep_old_samples = TRUE)
-
-out_global
-out_pp
-out_gp
-
-discontinuity_weight_rhat(out_pp, "partial_pooling (continued)", outbreak_batch_idx, "outbreak")
-discontinuity_weight_rhat(out_gp, "gp (continued)", outbreak_batch_idx, "outbreak")
-discontinuity_weight_rhat(out_pp, "partial_pooling (continued)", wave2_batch_idx, "second wave")
-discontinuity_weight_rhat(out_gp, "gp (continued)", wave2_batch_idx, "second wave")
-```
-
-```{r processChains}
-n_iter_total <- n_iter + n_iter_new
-burn_total <- floor(n_iter_total / 2)
-
-proc_global <- processMCMCChains(out_global, burn_total)[[1]]
-proc_pp <- processMCMCChains(out_pp, burn_total)[[1]]
-proc_gp <- processMCMCChains(out_gp, burn_total)[[1]]
-```
-
-```{r rhatFinalEcho, echo=FALSE}
-final_rhats <- c(
-  global = attr(out_global, "convergence")$rhat,
-  partial_pooling = attr(out_pp, "convergence")$rhat,
-  gp = attr(out_gp, "convergence")$rhat
-)
-worst_model <- names(which.max(final_rhats))
-```
-
-R-hat generally drops after continuing, but is unlikely to be perfectly at
-1 for every quantity in every one of the three fits: here, after
-continuing, complete-likelihood R-hat is
-`r round(final_rhats["global"], 2)` for `global`,
-`r round(final_rhats["partial_pooling"], 2)` for `partial_pooling` and
-`r round(final_rhats["gp"], 2)` for `gp` - `r worst_model` is the
-highest of the three on this run. There is no guarantee any one of the
-three is *always* hardest to pin down: `global` has the fewest parameters
-but the poorest-fitting model (a systematically wrong model can itself
-show up as between-chain disagreement, since different chains may settle
-on different ways of being wrong); `gp`'s Gaussian process over `r B`
-irregular time points, fit to data with two real discontinuities in what
-it is modelling, has a structural reason to mix slowly regardless of fit
-quality. Whichever is worst on a given run, the lesson is the same as
-elsewhere in this package's vignettes: check R&#770; for the actual fit in
-front of you rather than assuming a ranking from a previous run or a
-different dataset. This vignette is kept to a single continuation call to keep
-its build time reasonable; in real use, keep calling `continueChains()`
-until every diagnostic of interest is comfortably below ~1.1, not just
-the ones checked here.
-
-## 5. Recovered per-batch proportions vs the truth
-
-The plot the whole comparison hinges on: each method's posterior point
-estimate of the positive-class proportion in every batch, against the true
-epidemic curve from Section 2.
-
-```{r weightRecoveryViz}
-weight_recovery_df <- data.frame(
-  batch = rep(1:B, 3),
-  time = rep(time_points, 3),
-  true_p1 = rep(true_p1, 3),
-  # w_batch_est only exists for batch_weight_prior != "global" (there is no
-  # per-batch weight to estimate under a single global weight) - the global
-  # model's single positive-class weight is repeated across every batch
-  # instead, since that is exactly what "global" means: one shared estimate
-  # applied everywhere, regardless of batch.
-  est_p1 = c(
-    rep(median(proc_global$weights[, 2]), B),
-    proc_pp$w_batch_est[, 2], proc_gp$w_batch_est[, 2]
-  ),
-  method = rep(c("global", "partial_pooling", "gp"), each = B)
-)
-
-ggplot(weight_recovery_df, aes(time, true_p1)) +
-  geom_line(aes(y = true_p1), colour = "grey40", linetype = "dashed") +
-  geom_point(aes(y = true_p1), colour = "grey20", shape = 4, size = 3, stroke = 1.2) +
-  geom_line(aes(y = est_p1, colour = method)) +
-  geom_point(aes(y = est_p1, colour = method), size = 2.5) +
-  labs(
-    title = "Recovered vs true per-batch positive-class proportion",
-    subtitle = "Grey X = truth (also the dashed line); coloured points/lines = each method's posterior estimate",
-    x = "Batch collection time", y = "P(positive)"
-  ) +
-  ylim(0, 1) +
-  theme_minimal()
-```
-
-```{r weightRecoverySummary, echo=FALSE}
-global_flat_est <- median(proc_global$weights[, 2])
-pp_err <- abs(proc_pp$w_batch_est[, 2] - true_p1)
-gp_err <- abs(proc_gp$w_batch_est[, 2] - true_p1)
-worst_pp_batch <- which.max(pp_err)
-worst_gp_batch <- which.max(gp_err)
-near_jump <- function(b) {
-  gap_outbreak <- abs(time_points[b] - outbreak_t)
-  gap_wave2 <- abs(time_points[b] - wave2_t)
-  if (min(gap_outbreak, gap_wave2) < 2) {
-    paste0("close in time to the ", if (gap_outbreak < gap_wave2) "outbreak" else "second-wave", " discontinuity")
-  } else {
-    "not particularly close in time to either discontinuity - just a batch whose own data happened to be weakly informative (e.g. heavier assay noise, or an unlucky draw of confirmed labels)"
-  }
-}
-```
-
-`global` is flat by construction, at `r round(global_flat_est, 2)`
-(roughly the pooled average prevalence across all twelve batches,
-`r round(mean(true_p1), 2)`) - it has no way to represent either
-discontinuity at all, so it is systematically wrong for most of the
-window: too high during the baseline and solution periods, too low near
-each peak. `partial_pooling` and `gp` both track the curve's ups and downs
-far more closely - which is the main result: either is a real fix for what
-`global` cannot do at all. Neither is perfect everywhere: `partial_pooling`
-comes closest to failing at batch `r worst_pp_batch`
-(t = `r round(time_points[worst_pp_batch], 1)`, true P(positive) =
-`r round(true_p1[worst_pp_batch], 2)`, estimated
-`r round(proc_pp$w_batch_est[worst_pp_batch, 2], 2)`), and `gp` at batch
-`r worst_gp_batch` (t = `r round(time_points[worst_gp_batch], 1)`, true
-P(positive) = `r round(true_p1[worst_gp_batch], 2)`, estimated
-`r round(proc_gp$w_batch_est[worst_gp_batch, 2], 2)`) - batch
-`r worst_pp_batch` is `r near_jump(worst_pp_batch)`, and batch
-`r worst_gp_batch` is `r near_jump(worst_gp_batch)`. A batch immediately
-next to a jump is the mechanistically expected hard case: both models'
-information-sharing (shrinkage towards a common mean for
-`partial_pooling`, towards nearby batches in time for `gp`) is exactly
-what lets them represent a jump at all, and the same mechanism is what
-pulls a batch right at the boundary towards its still-unshifted or
-already-shifted neighbours instead of its own true value.
-
-## 6. Batch-corrected data per method, vs ground truth
-
-Each model's `inferred_dataset` (its posterior batch-corrected estimate)
-coloured by *predicted* class, compared against the true batch-free data
-coloured by *true* class from Section 2.
-
-```{r correctedViz, fig.width=7, fig.height=5.5}
-make_corrected_df <- function(proc, method) {
-  data.frame(
-    X1 = proc$inferred_dataset[, 1], X2 = proc$inferred_dataset[, 2],
-    pred_class = factor(proc$pred - 1, labels = c("negative", "positive")),
-    method = method
-  )
-}
-
-corrected_df <- rbind(
-  make_corrected_df(proc_global, "global"),
-  make_corrected_df(proc_pp, "partial_pooling"),
-  make_corrected_df(proc_gp, "gp")
-)
-truth_df <- data.frame(
-  X1 = X_true[, 1], X2 = X_true[, 2],
-  pred_class = factor(labels_true, labels = c("negative", "positive")),
-  method = "truth"
-)
-combined_df <- rbind(corrected_df, truth_df)
-combined_df$method <- factor(combined_df$method, levels = c("truth", "global", "partial_pooling", "gp"))
-
-ggplot(combined_df, aes(X1, X2, colour = pred_class)) +
-  geom_point(alpha = 0.6, size = 1.2) +
-  facet_wrap(~method) +
-  labs(
-    title = "Batch-corrected data by method vs ground truth",
-    subtitle = "Coloured by predicted class (truth panel: true class)"
-  ) +
-  theme_minimal()
-```
-
-## 7. Classification accuracy by batch
-
-A single number per method hides exactly the batches this scenario is
-designed to stress, so this breaks accuracy down by batch instead of just
-reporting one overall figure.
-
-```{r accuracy}
-unlabelled <- fixed == 0
-
-acc_by_batch <- function(proc, method) {
-  pred <- proc$pred - 1L
-  data.frame(
-    batch = 1:B, time = time_points, method = method,
-    accuracy = as.numeric(tapply(pred[unlabelled] == labels_true[unlabelled], batch_vec[unlabelled], mean))
-  )
-}
-
-acc_df <- rbind(
-  acc_by_batch(proc_global, "global"),
-  acc_by_batch(proc_pp, "partial_pooling"),
-  acc_by_batch(proc_gp, "gp")
-)
-
-ggplot(acc_df, aes(batch, accuracy, colour = method, group = method)) +
-  geom_line() +
-  geom_point(size = 2.5) +
-  geom_vline(
-    xintercept = c(outbreak_batch_idx, wave2_batch_idx) - 0.5,
-    linetype = "dotted", colour = "grey50"
-  ) +
-  labs(
-    title = "Classification accuracy on unlabelled items, by batch",
-    subtitle = "Dotted lines mark the first batch at/after each discontinuity",
-    x = "Batch", y = "Accuracy"
-  ) +
-  ylim(0, 1) +
-  theme_minimal()
-
-cat("Overall accuracy (unlabelled items):\n")
-cat("  global:         ", round(mean((proc_global$pred - 1L)[unlabelled] == labels_true[unlabelled]), 3), "\n")
-cat("  partial_pooling:", round(mean((proc_pp$pred - 1L)[unlabelled] == labels_true[unlabelled]), 3), "\n")
-cat("  gp:             ", round(mean((proc_gp$pred - 1L)[unlabelled] == labels_true[unlabelled]), 3), "\n")
-```
-
-```{r accuracySummary, echo=FALSE}
-high_prev_batches <- which(true_p1 > 0.4) # the peak/spread/second-wave batches
-acc_range <- function(m, batches) round(range(acc_df$accuracy[acc_df$method == m & acc_df$batch %in% batches]), 2)
-global_high <- acc_range("global", high_prev_batches)
-pp_high <- acc_range("partial_pooling", high_prev_batches)
-gp_high <- acc_range("gp", high_prev_batches)
-mean_acc_by_batch <- tapply(acc_df$accuracy, acc_df$batch, mean)
-hardest_batch <- as.integer(names(which.min(mean_acc_by_batch)))
-```
-
-`global`'s accuracy in the elevated-prevalence batches (`r paste(high_prev_batches, collapse = ", ")`,
-i.e. those with true P(positive) above 0.4) is `r global_high[1]`-`r global_high[2]`
-here: it keeps assuming a mostly-negative prior even where the true
-proportion has flipped towards mostly-positive, so it systematically
-under-calls the positive class exactly where it has become common.
-`partial_pooling` (`r pp_high[1]`-`r pp_high[2]`) and `gp`
-(`r gp_high[1]`-`r gp_high[2]`) both recover noticeably more accuracy in
-those same batches - this is the practical payoff of Section 5's weight
-recovery: getting the per-batch prior closer to right directly improves
-the classifications that prior feeds into. Averaged across all three
-methods, batch `r hardest_batch` (t = `r round(time_points[hardest_batch], 1)`)
-is the hardest overall - it is `r near_jump(hardest_batch)` - the same
-kind of case Section 5 flagged as hardest to estimate a weight for, for
-the same reason: heavy class overlap and sitting right at the edge of a
-regime change, which no choice of weight prior can fully fix once the raw
-signal itself is this ambiguous.
-
-## 8. Posterior predictive check
-
-Do the three fitted models reproduce the one thing this vignette is
-actually about - the *per-batch* positive-class proportion - not just get
-the individual classifications right? This is the same idea as the
-getting-started vignette's per-batch-mean posterior predictive check,
-applied here to a per-batch proportion instead of a per-batch mean, and it
-is a check the point estimates in Section 5 cannot provide on their own:
-a point estimate can look reasonable by luck on a single fit, whereas a
-predictive check asks whether the *fitted model's own generative process*
-reproduces the observed jump at the outbreak batch, not just whether a
-summary of it happens to land close by.
-
-```{r postPCWeights, fig.width=7}
-post_sims_global <- simulatePosteriorPredictive(getBestChain(out_global), batch_vec + 1, n_draws = 40, burn = burn_total)
-post_sims_pp <- simulatePosteriorPredictive(getBestChain(out_pp), batch_vec + 1, n_draws = 40, burn = burn_total)
-post_sims_gp <- simulatePosteriorPredictive(getBestChain(out_gp), batch_vec + 1, n_draws = 40, burn = burn_total)
-
-# A replicate's "positive-class proportion" for the outbreak batch has no
-# direct class label (simulatePosteriorPredictive() replicates X, not the
-# allocations) - proxy it with the fraction of that batch's replicated
-# column 1 values above the observed data's own midpoint between the two
-# class means at that batch, which is a fixed, model-independent threshold
-# applied identically to every replicate and to the observed data.
-check_batch <- outbreak_batch_idx
-check_batch_0idx <- check_batch - 1L # batch_vec's own 0-indexed convention
-midpoint <- mean(mu_true[, 1]) + batch_shift_true[check_batch]
-high_frac <- function(x_col, batch, b) mean(x_col[batch == b] > midpoint)
-stat_name <- function(method) paste0("Batch ", check_batch, " (outbreak): frac(col 1 > midpoint) - ", method)
-
-plotPredictiveCheck(X_obs, post_sims_global,
-  style = "statistic", column = 1,
-  statistic = function(x) high_frac(x, batch_vec, check_batch_0idx),
-  statistic_name = stat_name("global")
-)
-plotPredictiveCheck(X_obs, post_sims_pp,
-  style = "statistic", column = 1,
-  statistic = function(x) high_frac(x, batch_vec, check_batch_0idx),
-  statistic_name = stat_name("partial_pooling")
-)
-plotPredictiveCheck(X_obs, post_sims_gp,
-  style = "statistic", column = 1,
-  statistic = function(x) high_frac(x, batch_vec, check_batch_0idx),
-  statistic_name = stat_name("gp")
-)
-```
-
-`global`'s replicated fraction is generated under a *single* class weight
-shared by every batch, so its replicates should cluster around the
-pre-outbreak (low) rate rather than around this batch's actually-elevated
-observed rate - a mismatch here is not a sign of a broken fit, it is
-exactly the limitation Section 5 already showed numerically, now visible
-as a predictive check instead of a point estimate. `partial_pooling` and
-`gp` each have their own weight for this specific batch, so their
-replicates should track the observed value far more closely - if either
-did not, that would be a genuine warning sign about that fit specifically,
-not just about the general limitation of a shared weight. The same check
-could equally be run at the second-wave batch (`r wave2_batch_idx`); it is
-not repeated here to keep this vignette's length reasonable.
-
-## 8. Partial pooling of the batch scales
-
-The same idea is applied, by default, to the batches' variance inflation:
-each $S_{b,p} - 1$ is an exchangeable draw from an InvGamma prior whose
-*concentration* $\rho$ is estimated (`sample_s_scale = TRUE`), so batches
-with few items are shrunk towards the others and how strongly is learnt from
-the data. Only the concentration is estimated, not the prior mean
-$\theta/(\rho - 1)$, which is fixed at the value implied by the initial
-`rho`/`theta`: rescaling every $S_b$ can be absorbed by rescaling the
-cluster covariances, so the mean is not identified separately from them.
-Set `sample_s_scale = FALSE` to fix $\rho$ and $\theta$ instead. The
-posterior for $\rho$ and the batch scale estimates from the
-partial-pooling fit above:
-
-```{r scalePooling}
-rho_pp <- proc_pp$rho
-round(c(mean = mean(rho_pp), quantile(rho_pp, c(0.05, 0.95))), 2)
-
-round(rbind(
-  true = batch_scale_true,
-  estimated = proc_pp$scale_est[1, ]
-), 2)
-```
-
-Do not expect the estimated scales to reproduce the true ones closely. They
-are typically shrunk towards 1 relative to the truth, and only loosely
-track its ordering. Two effects contribute, and this vignette does not
-separate them: batch scales are identified only *relative to the cluster
-covariances* (the least-inflated batch is absorbed into $\Sigma_k$, since
-$S_{b,p} \ge 1$), and partial pooling shrinks each scale towards the
-population, most strongly for batches with few items. Compare batches with
-each other rather than reading the level of an individual $S_{b,p}$ as a
-calibrated inflation factor; `sample_s_scale = FALSE` fixes the prior but
-does not remove the first effect.
-
-A large $\rho$ says the batches' scales are similar to one another (a tight
-prior around its mean); a value near the lower limit of 2 says they differ a
-lot. With only $B$ batches per feature $\rho$ is weakly identified and
-stays close to its prior (mean 4) unless the data are informative, which is
-the reason `s_scale_shape`/`s_scale_rate` exist and why a single-batch
-analysis should switch `sample_s_scale` off.

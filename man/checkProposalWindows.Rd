@@ -10,7 +10,13 @@ checkProposalWindows(
   m_proposal_window,
   S_proposal_window,
   t_df_proposal_window,
-  verbose = TRUE
+  verbose = TRUE,
+  r_proposal_window = NULL,
+  sigma_proposal_window = NULL,
+  gamma_proposal_window = NULL,
+  eta_proposal_window = NULL,
+  gp_hyperparameter_proposal_window = NULL,
+  s_scale_proposal_window = NULL
 )
 }
 \arguments{
@@ -37,6 +43,11 @@ the rate.}
 
 \item{verbose}{Logical indicating if a warning should be printed if proposal
 windows are outside their expected scale.}
+
+\item{r_proposal_window, sigma_proposal_window, gamma_proposal_window, eta_proposal_window, gp_hyperparameter_proposal_window, s_scale_proposal_window}{The remaining proposal windows (see \code{\link{batchmixControl}}), checked
+in the same way when given. \code{sigma_proposal_window}, like the
+covariance, batch-scale and degrees-of-freedom windows, is used through its
+reciprocal.}
 }
 \value{
 No return value, called for side effects

@@ -53,7 +53,7 @@
 #' with \code{NA} entries.
 #' @param batch_vec The batch labels used in the fit, of length N.
 #' @param burn Number of iterations treated as burn in. The default is half of
-#' \code{n_iter}, as in \code{\link{assessConvergence}} and
+#' \code{n_iter} (or the adaptation period \code{n_burn}, if longer), as in \code{\link{assessConvergence}} and
 #' \code{\link{as_draws.batchmix_fit}}. Ignored for chains that have been
 #' through \code{\link{processMCMCChain}}.
 #' @param fixed For a semi-supervised fit, the binary vector (length N) of the

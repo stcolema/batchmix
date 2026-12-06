@@ -2,9 +2,205 @@
 
 ## Vignettes
 
-* `batchmix_workflow` now covers the posterior draws (`as_draws()`), model comparison with `pointwiseLogLik()` and
-  `loo`, parallel chains (`n_cores`) and the corrected Rhat/ESS, and has a table of the names shared with `mdir`
-  and the differences that remain.
+* All four vignettes are rewritten around a realistic simulated design each, with learning aims up front, the
+  simulation code in an appendix, inline numbers taken from the fit, and colour-blind-safe (Okabe-Ito) figures.
+  * `batchmix_workflow` follows the Bayesian workflow end to end: prior predictive check, convergence (and
+    continuing chains that have not converged), what the data identify (batch-shift contrasts, not levels),
+    posterior predictive checks by batch, calibration of allocation probabilities, prior sensitivity, and
+    comparison with the global weight prior using `loo`.
+  * `batch_weight_priors` compares the three weight priors on data whose class prevalence drifts over time,
+    reports that the Gaussian-process prior has not converged at the run length used, and checks the weights with
+    a predictive check on an observable proportion.
+  * `covariance_models` covers choosing the number of clusters (overfitted mixture, BICM, `loo`), heavy tails
+    (`MVT` against `MVN`) and correlations (`MVN_LKJ`), and shows that only within-batch covariances are
+    identified: the batch-free correlations and the spread of the batch-corrected data depend on the prior on
+    the batch scales.
+  * `probit_missing_censored` uses binary calls, a detection limit and missing entries together, reports
+    correlations with posterior intervals, and shows the bias from treating censored values as observed.
+* The table of names shared with `mdir` has moved from `batchmix_workflow` to the README.
+
+## Fixes
+
+* `plotLikelihoods()` gains `burn`, which drops the burn-in iterations so the y-axis shows the variation that
+  matters for judging mixing (`+ xlim()` hid them but kept their range).
+* `collectAcceptanceRates()` (and so `plotAcceptanceRates()`) reported a `gp_hyperparameter` rate of 0 for every
+  fit with batch-specific weights. It now reports the rate only when the Gaussian-process hyperparameters were
+  sampled.
+
+## Fixes from a second adversarial review: prediction and continuation
+
+See `inst/experiments/adversarial_review_20261205_1540.md` (H1-H3, M1, M2, M4-M8, L1-L12).
+Regression tests are in `tests/testthat/test-review-20261205.R`.
+
+* **`continueChain()` and `continueChains()` could continue a different model, or
+  freeze it.**
+  * `MVN_LKJ`: only the covariance was restored, while the correlation matrix and
+    standard deviations that the sampler actually moves kept their prior draws. In one
+    example the continued covariance never changed in 300 saved draws (acceptance 0). A
+    supplied `initial_class_covariance` is now decomposed into both.
+  * `MVN_MIXED`: `column_type`, `censor_code` and `eta` were not passed on, so binary
+    columns were refitted as Gaussian, censored bounds as exact values, and `eta` reset
+    to 1. The fit now stores `column_type` and `censor_code`, and the `MVN_MIXED`
+    sampler now accepts initial values (it silently ignored `initial_class_means` and
+    the other `initial_*` arguments before).
+  * When the last draw left component 0 empty, the labels were renumbered while the
+    parameters kept their order, so labels and parameters no longer matched; a gap
+    elsewhere stopped the run. Labels are now passed as component indices.
+  * `lambda_2` stopped being sampled: the fit records `m_scale = 0.01` when `lambda_2`
+    is sampled, and `continueChain()` read that back as a fixed value. This affected
+    every continuation with the default `m_scale = NULL`.
+  * Resuming at the last `rho` with the original `theta` changed the prior mean of the
+    batch scale (0.5 became 0.74 in one example); `theta` now moves with `rho`.
+  * The tuned covariance window was replaced by the original one, and the `MVN_LKJ`
+    correlation and standard-deviation windows by the defaults. The batch-weight logits
+    and their hyperparameters, the interaction term and `lambda_2` restarted from their
+    initial values. All now resume from the last saved draw.
+  * `K_max = 1` or `P = 1` failed. Every trace, including `pp_mu`, `pp_tau2`, `gp_beta`
+    and `latent_data`, is now joined along its draw axis, and every acceptance rate is
+    averaged over the two segments.
+* **`predictNewBatch(X_new = ...)` proposed the new batch's scale with the reciprocal of
+  the tuned window.** The window came back from C++ on its internal scale and was
+  inverted before being passed straight back to C++. With 300 items per training batch
+  the new batch's scale often never moved within a composition draw. Fits without a
+  tuned window had the opposite error.
+* **`predictNewBatch()` drew the new batch's scale above 1 on `MVN_MIXED` binary
+  columns**, where the model fixes it at 1. `column_type` and `censor_code` are now taken
+  from the fit when not supplied.
+
+* **`calcBICM()` now computes the BICM of Raftery et al. (2007).** It returned the BIC
+  at the best retained draw, attributed to that paper, but their BICM is
+  `2 * l_max - d * log(N)` with `l_max` and `d` estimated from the mean and variance of
+  the retained log-likelihoods (`l_max = mean + var`, `d = 2 * var`; their eq. 18). They
+  warn that the largest sampled log-likelihood can fall well short of `l_max`. The
+  log-likelihood is now the label-marginalised `observed_likelihood` trace rather than
+  the complete-data likelihood inside `BIC`, and the effective number of parameters is
+  estimated rather than counted. The value is returned with attributes `l_max` and
+  `d_eff`. Values differ from earlier versions; re-run any model comparison.
+* **`plotPredictiveCheck(censor_code = )` compared a truncated sample with untruncated
+  replicates.** Censored cells were dropped from the data but not from the replicates;
+  with data simulated from the replicating model and left-censored at -0.5, the mean
+  check gave a p-value of 0. Both sides are now censored at common limits (the largest
+  left bound and smallest right bound in the column), which is exact for every censored
+  cell, and missing cells are dropped from both.
+* **`relabelChain()` could swap a labelled class with another component**, although its
+  documentation said such components were never moved: the assignment ran over all
+  components, and the overlap of unlabelled items could outweigh the labelled ones.
+  Fits now record `fixed`, and components holding a labelled item are held in place;
+  the assignment is solved over the others. `processMCMCChain()` and `calcAllocProb()`
+  use this. Fits from earlier versions have no `fixed`, so for them nothing changes.
+* **`runBatchMix()`, `fitBatchMix()` and `simulatePriorPredictive()` now default to
+  `alpha = 1 / K_max`**, as `batchSemiSupervisedMixtureModel()` already did. Their
+  default was `alpha = 1`, which reached the sampler; it matters under
+  `batch_weight_prior = "global"`, including every single-batch fit. With 3 true
+  clusters and `K_max = 8` about 7.3 components stayed occupied under `alpha = 1`
+  against 4.1 under `1 / K_max`. `1 / K_max` is the finite approximation to a Dirichlet
+  process with concentration 1 (Ishwaran & Zarepour, 2002) and the prior mean that
+  Malsiner-Walli, Fruhwirth-Schnatter & Grun (2016) use for sparse finite mixtures; see
+  `?runBatchMix`. Single-batch fits that relied on the old default will differ.
+
+* **Burn-in.** `assessConvergence()`, `calcBICM()`, `as_draws()` and `pointwiseLogLik()`
+  now default to half the chain or the adaptation period `n_burn` of an auto-tuned chain,
+  whichever is longer; draws taken while the proposals were adapting do not come from one
+  fixed Markov kernel. They, and `simulatePosteriorPredictive()`, also dropped
+  `ceiling(burn / thin)` saved draws where `processMCMCChain()` drops `floor(burn / thin)`
+  (the sampler saves draw j at iteration j * thin), so with a burn-in that is not a
+  multiple of `thin` the diagnostics and the point estimates used different draws. All
+  now drop `floor(burn / thin)`.
+* `simulatePosteriorPredictive()` gave "subscript out of bounds" when the burn-in left no
+  draws, and with exactly one retained draw it sampled from draws 1 to that draw's index.
+* The folded (tail) Rhat used the median of the split chains, which drops the middle
+  draw when the chain length is odd; it now folds about the median of all draws before
+  splitting, as `posterior` does. The reported Rhat changes only for odd chain lengths.
+  For split chains shorter than 6 draws the ESS still differs from `posterior` (the
+  number of draws here, half of it there).
+* `predictFromMultipleChains()` averaged allocation probabilities over chains that were
+  each relabelled to their own last draw, so unanchored components could be mixed
+  between chains. Chains are now aligned to the first before pooling the samples,
+  weights and allocation probabilities. For unsupervised fits `allocation_probability`
+  was a matrix of zeros; it is now absent.
+* `processMCMCChain()` left `latent_data` untrimmed, and `relabelChain()` did not permute
+  `pp_mu`, `pp_tau2`, `gp_beta` and `eta_logit` with the other cluster-indexed draws.
+* An explicit `gp_length_scale = 1` with `gp_kernel = "matern32"` was replaced by the mode
+  of the calibrated prior, because 1 was the "not supplied" default. The default is now
+  `NULL`, and a given value is used as it is.
+* `initial_batch_scale` at or below 1 (outside the support of the batch scale), and more
+  distinct `initial_labels` than `K_max`, now stop with a clear message instead of failing
+  inside the sampler. All eleven proposal windows are now checked to be positive (five
+  were), in `batchmixControl()` and in the sampler entry point.
+* Tests: the censoring check of `plotPredictiveCheck()` now inspects the function's
+  output; the agreement test with `posterior` compares the bulk and tail Rhat separately
+  and includes odd and very short chains; burn-ins that are not a multiple of `thin` are
+  tested.
+
+## Internal clean-up before the driver refactor
+
+* Removed unused code: the C++ helpers `rBeta()`, `metropolisAcceptanceStep()`,
+  `acceptProposal()`, `sampleMean()`, `calcSampleCov()` and `squaredExponentialKernel()`;
+  the pivot-parameterised `multinomialLogitLogLik()` and `multinomialLogitGPLogKernel()`,
+  which comments cited as the live GP kernel although `updateGPWeights()` has used a
+  softmax likelihood since the reference class was dropped; the diagnostic
+  `diagRSigmaOnlyChain2()`; unused or shadowed class members; and an `"MSN"` branch
+  of `collectAcceptanceRates()` for a model type that no longer exists. None was
+  exported. Output is unchanged: every golden fixture is bit-identical.
+* `getSampledBatchShift()`, `getSampledBatchScale()` and `getSampledClusterMeans()`
+  share one implementation. Their `name` column was built by sorting the pasted indices
+  numerically, which put names out of column order once there were 10 or more features
+  and gave duplicate names when both indices reached 10 (batch 1, feature 11 and batch
+  11, feature 1 were both `"111"`). The `Dimension`, `Batch` and `Cluster` columns, which
+  the plotting functions use, were always right. Names are unchanged below 10; from 10
+  the indices are separated by `"_"`.
+* The BIC is computed once, in the base sampler, from per-component and per-batch
+  parameter counts that each model sets in its constructor. Four near-identical
+  `calcBIC()` methods and the members that shadowed the counts are gone; the values
+  are unchanged.
+* The batch-scale update of `MVN` and `MVT` rejects a proposal whose covariance fails to
+  invert, as `MVN_LKJ` and `MVN_MIXED` already did, instead of stopping the chain with
+  an error.
+* A C++ unit test of `sampleMPrior()` looped forever when `test-cpp.R` ran in a fresh R
+  session: it drew random numbers without loading R's RNG state, which is all zeros
+  until first use, so `randn()` never left its rejection loop. Earlier test files had
+  always seeded the RNG first. The test now loads the state with `Rcpp::RNGScope`.
+* The four MCMC drivers (`sampleSemisupervisedMVN()`, `...MVT()`, `...MVNSeparationStrategy()`
+  and `...MVNMixed()`) run one templated chain (`src/semisupervisedChain.h`); each keeps
+  only its own sampler, the covariance proposal windows it adapts and the draws only it
+  records. The settings common to all four reach C++ as one named list, read by name,
+  rather than as 22 positional arguments repeated in each signature. Draws are
+  bit-identical. The elements of the returned fit are now in the same order for every
+  model type, so `names(fit)` lists them in a different order than before; nothing in the
+  package indexes the fit by position. The golden tests compare fits element by element,
+  by name.
+* The four new-batch predictors (`predictNewBatchMVN()` and its MVT, LKJ and MIXED
+  counterparts) likewise share one composition sampler (`src/predictionChain.h`). Each
+  keeps its own sampler and, for MVT and MVN_MIXED, one step per posterior draw (fixing
+  the degrees of freedom, or pinning a binary column's batch scale at 1). The inputs
+  common to all four are passed as one named list. Predictions are bit-identical.
+* The `MVN_LKJ` sampler (`mvnSamplerSeparationStrategy`) derives from the `MVN` sampler
+  instead of copying it. It had duplicated the constructor and 18 methods (the batch
+  updates, the cluster-mean update, the likelihood, the missing-data step and the prior
+  draws), which differed from the `MVN` versions only in comments and in calling the
+  cluster-mean prior's location `mu_0` rather than `xi`. It now keeps only what differs:
+  the R and sigma moves, their prior draw and the decomposition of a supplied
+  covariance. `MVN` runs these through one hook in the shared Metropolis sweep. The
+  log-normal prior on sigma is now held in `log_sigma_prior_mean` and
+  `log_sigma_prior_sd`, previously `beta` and `xi`; the header described `xi` as a
+  variance, but the code used it as a standard deviation. Draws are bit-identical,
+  including for `eta` other than 1.
+* `MVN_MIXED` (`mvnSamplerMixed`) no longer overrides seven of the LKJ sampler's methods
+  (the prior draws of sigma and the batch scale, the decomposition of a supplied
+  covariance, the sigma and batch-scale moves, the batch-scale kernel and the update of
+  its concentration) with copies that skip binary columns. The shared methods skip
+  the columns marked in a per-column mask, `unit_scale_cols`, which only `MVN_MIXED`
+  sets; `MVN_MIXED` keeps only its latent-data step. Draws are bit-identical for every
+  model type, including `MVN_MIXED` fits with no binary column or several. One
+  behaviour changes: the initial prior draw of an `MVN_MIXED` covariance now retries a
+  draw that cannot be inverted numerically, as `MVN_LKJ` already did, instead of
+  stopping the chain with an error.
+* A test checks that a binary column's marginal standard deviation and batch scale stay
+  at 1 through every update, including for supplied covariances and empty clusters.
+* New golden fixtures (`tests/testthat/test-golden-extended.R`) pin, for every model
+  type, GP and global weights, sampled GP hyperparameters, the interaction term, fixed
+  `lambda_2` and `rho`, missing entries, no auto-tuning, continuation and prediction of a
+  new batch.
 
 ## Fixes from an adversarial review of the samplers and priors
 
@@ -49,8 +245,8 @@
   prior is diffuse (`pp_mu_prior_sd = 10` on the logit scale: pairwise logit
   differences have standard deviation about 14, that of a Dirichlet with
   concentration about 0.1): with 3 true clusters and `K_max = 8`, about 3.8
-  components stayed occupied, against 4.1 under the old global
-  Dirichlet(1/`K_max`) default and 7.3 under Dirichlet(1). Sharpening
+  components stayed occupied, against 4.1 under the global prior with
+  Dirichlet(1/`K_max`) and 7.3 under Dirichlet(1). Sharpening
   `pp_mu_prior_sd` to 2.5 gave 4.8 and to 1 gave 7.9 (see
   `inst/experiments/overfitted_weight_priors.R`). This is empirical, not a
   theorem, and from one setting. (ii) The same diffuseness makes weights
@@ -535,8 +731,8 @@
   `assessConvergence()` (`chain_bicm`).** The stored per-iteration `BIC`
   plugs the log-likelihood at a single posterior draw into the BIC formula;
   a draw sits below the maximum-likelihood fit, so this over-penalises
-  complexity and is noisy. BICM (Raftery et al., 2007) uses the best
-  post-burn-in draw instead. The per-iteration `BIC` is kept as a trace, and
+  complexity and is noisy. BICM (Raftery et al., 2007) used the best
+  post-burn-in draw instead (corrected later: see the second review above). The per-iteration `BIC` is kept as a trace, and
   chain selection is unchanged. BICM shares the missing-data caveat
   documented at `?calcBICM`: the working (imputed/latent) likelihood is not
   the observed-data likelihood.

@@ -39,9 +39,10 @@
 // latent variance leaves sign(z) (hence the observed binary outcome)
 // unchanged (Chib & Greenberg, 1998). Both scale layers of the R/sigma
 // decomposition - the cluster-level marginal sd (sigma) and the batch-level
-// multiplicative scale (S) - are therefore fixed at 1 for binary columns
-// and never touched by their respective Metropolis/prior-sampling steps;
-// only the shared correlation matrix R and the location parameters
+// multiplicative scale (S) - are therefore fixed at 1 for binary columns.
+// The constructor marks those columns in unit_scale_cols (mvnSampler.h),
+// and the inherited prior draws and Metropolis moves of sigma and S skip
+// them; only the shared correlation matrix R and the location parameters
 // (mu, m) are estimated for those columns. Continuous columns are
 // unaffected and keep their usual free sigma/S.
 class mvnSamplerMixed: public mvnSamplerSeparationStrategy {
@@ -67,7 +68,7 @@ public:
   // computes first is a strict subset of what's needed here).
 
   // A simple column-mean imputation of X, used ONLY to give the base
-  // class's empirical-Bayes prior-hyperparameter calculations (mu_0,
+  // class's empirical-Bayes prior-hyperparameter calculations (xi,
   // global_cov, etc., which use mean()/cov() and do not skip NaN) a
   // finite matrix to work with; it must run before the base class
   // constructors do, i.e. inside this class's member-initializer list,
@@ -109,39 +110,7 @@ public:
   // once per MCMC sweep, before updateAllocation()/metropolisStep(), so
   // that every other (unmodified, inherited) step operates on complete
   // continuous-scale data exactly as in mvnSamplerSeparationStrategy.
-  void updateLatentData();
-
-  // Overridden to hold sigma_{k,p} = 1 and S_{b,p} = 1 fixed for binary
-  // columns p (see class-level identifiability note above).
-  void sampleCovPrior();
-  void sampleSPrior();
-  void sigmaMHStep();
-  void batchScaleMetropolis();
-
-  // As mvnSamplerSeparationStrategy::sLogKernel(), but the S ~ S_loc +
-  // InvGamma(rho, theta) prior is summed over continuous columns only. A
-  // binary column has S fixed at S_loc, where that density is not defined
-  // (log(0) and theta / 0 give a NaN kernel, and with it a NaN acceptance
-  // probability for the whole batch).
-  double sLogKernel(arma::uword b,
-    arma::vec S_b,
-    arma::vec cov_comb_log_det,
-    arma::cube cov_comb_inv) override;
-
-  // As mvnSamplerSeparationStrategy::sScaleConcentrationMetropolis(), but
-  // excludes binary/probit columns (column_type == 1) from the InvGamma
-  // log-likelihood sum: their S(p, b) is fixed at 1 for identification
-  // (see batchScaleMetropolis() above) rather than an actual draw from the
-  // batch-scale family, so it must not inform the concentration estimate.
-  virtual void sScaleConcentrationMetropolis();
-
-  // Overridden: binary/probit columns have sigma and S fixed at 1 rather
-  // than estimated, so they contribute fewer free parameters per cluster/
-  // batch than a continuous column does. See the .cpp for the derivation,
-  // and an important caveat about what observed_likelihood represents
-  // (the augmented-data likelihood, not the true marginal p(y|theta))
-  // whenever any column is binary.
-  void calcBIC();
+  void updateLatentData() override;
 
 };
 

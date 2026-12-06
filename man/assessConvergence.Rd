@@ -14,7 +14,9 @@ assessConvergence(
 \item{mcmc_chains}{Output of \code{\link{runMCMCChains}}.}
 
 \item{burn}{Number of iterations to discard as burn-in before computing
-diagnostics. Defaults to half the chain length.}
+diagnostics. Defaults to half the chain length, or the adaptation period
+\code{n_burn} of an auto-tuned chain if that is longer: draws taken while
+the proposals were adapting do not come from one fixed Markov kernel.}
 
 \item{statistic}{Which permutation-invariant trace to assess
 convergence on: \code{"complete_likelihood"} (default),

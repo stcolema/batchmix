@@ -48,7 +48,6 @@ class mvtSampler: public mvnSampler {
 public:
   
   // arma::uword t_df = 4;
-  arma::uword n_param_cluster = 0, n_param_batch = 0;
   
   // t degree of freedom hyperparameters (decision from
   // https://statmodeling.stat.columbia.edu/2015/05/17/do-we-have-any-recommendations-for-priors-for-student_ts-degrees-of-freedom-parameter/)
@@ -58,11 +57,7 @@ public:
     t_loc = 2.0,
     
     // Our proposal window
-    t_df_proposal_window = 0.0, 
-    
-    // A value in the pdf defined by the degrees of freedom which we save to // [[Rcpp::export]]
-    // avoid recomputing
-    pdf_const = 0.0;
+    t_df_proposal_window = 0.0;
   
   arma::uvec t_df_count;
   arma::vec t_df, pdf_coef;
@@ -131,8 +126,6 @@ public:
   // The log likelihood of a item belonging to each cluster given the batch label.
   virtual arma::vec itemLogLikelihood(arma::vec x, arma::uword b) override;
   
-  virtual void calcBIC() override;
-  
   virtual double clusterLikelihood(
     double t_df,
     arma::uvec cluster_ind,
@@ -184,7 +177,7 @@ public:
   
   virtual void clusterDFMetropolis();
 
-  virtual void interactionMetropolis();
+  void interactionMetropolis() override;
 
   virtual void metropolisStep() override;
 

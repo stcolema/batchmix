@@ -63,9 +63,6 @@ public:
   // only how tightly batches concentrate around it (larger rho = tighter).
   bool sample_s_scale = false;
 
-  arma::uword n_param_cluster = 0,
-    n_param_batch = 0;
-
   double kappa = 0.01,
     nu = 0.0,
     // Hyperparameters for the batch mean
@@ -107,9 +104,20 @@ public:
 
   arma::uword s_scale_count = 0;
 
-  arma::uvec mu_count, cov_count, m_count, S_count, phi_count, rcond_count;
-  arma::vec xi, cov_log_det, global_mean;
-  arma::mat scale, mu, m, S, phi, cov_comb_log_det, mean_sum, global_cov, Y;
+  // Columns whose batch scale is fixed at 1 rather than sampled, as is
+  // their marginal standard deviation in the LKJ-based samplers: the binary
+  // (probit) columns of mvnSamplerMixed, whose latent scale is not
+  // identified (Chib & Greenberg, 1998). One 0/1 entry per column in
+  // mvnSamplerMixed; empty, meaning every column is free, in the other
+  // samplers.
+  arma::uvec unit_scale_cols;
+  bool hasUnitScale(arma::uword p) const {
+    return !unit_scale_cols.is_empty() && unit_scale_cols(p) == 1;
+  }
+
+  arma::uvec mu_count, cov_count, m_count, S_count;
+  arma::vec xi, cov_log_det;
+  arma::mat scale, mu, m, S, cov_comb_log_det, mean_sum, Y;
   arma::cube cov, cov_inv, cov_comb, cov_comb_inv;
   
   using sampler::sampler;
@@ -136,10 +144,11 @@ public:
   // Destructor
   virtual ~mvnSampler() { };
   
-  // Parameter specific priors
-  void sampleCovPrior();
+  // Parameter specific priors (sampleCovPrior/sampleSPrior are virtual
+  // because the LKJ and mixed-type samplers replace them)
+  virtual void sampleCovPrior();
   void sampleMuPrior();
-  void sampleSPrior();
+  virtual void sampleSPrior();
   void sampleMPrior();
   
   // M_scale hyperparameter
@@ -198,6 +207,15 @@ public:
   // Metropolis-Hastings sampling for the batch scale and class covariance
   virtual void batchScaleMetropolis();
   virtual void clusterCovarianceMetropolis();
+
+  // The cluster-covariance move of metropolisStep(), run before the
+  // cluster means: clusterCovarianceMetropolis() here, the R and sigma
+  // moves in mvnSamplerSeparationStrategy. The means must come after it:
+  // for an empty cluster, mu_k | cov_k is drawn from N(xi, cov_k / kappa),
+  // so it has to see the covariance just redrawn from its prior, or
+  // (mu_k, cov_k) would not be a draw from their joint prior. For an
+  // occupied cluster the order does not affect validity.
+  virtual void updateClusterCovariance();
   
   // Metropolis sampling for the batch shift and class mean
   virtual void batchShiftMetorpolis();
@@ -218,7 +236,6 @@ public:
   // Mixture specific functions
   virtual void metropolisStep() override;
   virtual void sampleFromPriors() override;
-  virtual void calcBIC() override;
   virtual arma::vec itemLogLikelihood(arma::vec x, arma::uword b) override;
 
 };

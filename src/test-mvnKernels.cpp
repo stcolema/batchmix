@@ -187,6 +187,12 @@ context("Unit test for MVN posterior kernels.") {
 // wide margin, loose enough to tolerate ordinary Monte Carlo noise.
 context("Regression: sampleMScalePosterior/sampleMPrior scale conventions.") {
 
+  // These tests draw from R's RNG, which must be loaded with GetRNGstate()
+  // first. Without it, in a session that has not yet used the RNG, the
+  // Mersenne Twister state is all zeros, unif_rand() returns a constant and
+  // the polar method behind randn() never leaves its rejection loop.
+  Rcpp::RNGScope rng_scope;
+
   bool sample_m_scale = true;
   uword K = 2, B = 3;
   double

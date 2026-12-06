@@ -1,5 +1,11 @@
 #' @title Continue chain
 #' @description Continues sampling from a previous position for a given chain.
+#' The chain resumes from its last saved draw: labels, class and batch
+#' parameters, the batch-weight logits and their hyperparameters, the
+#' interaction term, \code{lambda_2} and \code{rho}. The model settings
+#' (including \code{eta} and, for \code{"MVN_MIXED"}, \code{column_type} and
+#' \code{censor_code}) are taken from the fit. Proposal windows stay at the
+#' values the first run tuned them to, and are not adapted further.
 #' @param mcmc_output Chain to be continued.
 #' @param X Data to cluster as a matrix with the items to cluster held in rows.
 #' @param fixed The indicator vector for which labels are observed.
@@ -73,137 +79,82 @@ continueChain <- function(mcmc_output,
     missing(n_iter), if (missing(n_iter)) NULL else n_iter, list(...), "continueChain"
   )
 
-  # The relevant aspects of the previous chain
   n_iter_old <- mcmc_output$n_iter
   thin <- mcmc_output$thin
-  last_sample <- n_iter_eff_old <- floor(n_iter_old / thin)
+  last <- floor(n_iter_old / thin)
+  if (last < 1) {
+    stop("mcmc_output has no saved draws to continue from.")
+  }
 
   B <- mcmc_output$B
   K_max <- mcmc_output$K_max
-  N <- mcmc_output$N
   P <- mcmc_output$P
-
   type <- mcmc_output$type
 
-  alpha <- mcmc_output$alpha
-  m_scale <- mcmc_output$m_scale
-  theta <- mcmc_output$theta
+  # The last saved state. matrix() keeps the dimensions when K_max, P or B
+  # is 1, where a bare [, , last] slice would drop to a vector.
+  initial_class_means <- matrix(mcmc_output$means[, , last], P, K_max)
+  initial_class_covariance <- array(mcmc_output$covariance[, , last], c(P, P, K_max))
+  initial_batch_shift <- matrix(mcmc_output$batch_shift[, , last], P, B)
+  initial_batch_scale <- matrix(mcmc_output$batch_scale[, , last], P, B)
+  initial_class_df <- if (type == "MVT") mcmc_output$t_df[last, ] else NULL
+  labels <- mcmc_output$samples[last, ]
 
-  # If the previous chain auto-tuned its proposal windows, continue from the
-  # tuned values rather than restarting from whatever fixed values were
-  # originally passed in; freeze further adaptation, since the windows
-  # should already be close to their target acceptance rate by then.
-  # mu/m are passed through to the C++ layer unchanged, but cov/S/t_df are
-  # reciprocal-transformed on the way in (see checkProposalWindows() and
-  # the actual_*_proposal_window lines in batchSemiSupervisedMixtureModel());
-  # final_S_proposal_window/final_t_df_proposal_window come back in the
-  # post-transform (C++-internal) scale, so must be inverted back to the
-  # R-facing scale before being passed in again, or they would be
-  # transformed a second time.
-  auto_tune_used <- isTRUE(mcmc_output$auto_tune)
-  `%||%` <- function(a, b) if (is.null(a)) b else a
-  mu_proposal_window <- mcmc_output$final_mu_proposal_window %||% mcmc_output$mu_proposal_window
-  cov_proposal_window <- mcmc_output$cov_proposal_window
-  m_proposal_window <- mcmc_output$final_m_proposal_window %||% mcmc_output$m_proposal_window
-  S_proposal_window <- if (!is.null(mcmc_output$final_S_proposal_window)) {
-    1.0 / mcmc_output$final_S_proposal_window
-  } else {
-    mcmc_output$S_proposal_window
-  }
-  t_df_proposal_window <- if (!is.null(mcmc_output$final_t_df_proposal_window)) {
-    1.0 / mcmc_output$final_t_df_proposal_window
-  } else {
-    mcmc_output$t_df_proposal_window
-  }
+  # The fit records m_scale = 0.01 even when lambda_2 was sampled
+  # (m_scale = NULL), so the stored flag, not m_scale, says which it was.
+  sample_m_scale <- isTRUE(mcmc_output$sample_m_scale)
+  m_scale <- if (sample_m_scale) NULL else mcmc_output$m_scale
 
-  initial_class_means <- mcmc_output$means[, , last_sample]
-
-  initial_class_covariance <- array(0, dim = c(P, P, K_max))
-  for (k in seq(1, K_max)) {
-    col_i <- (k - 1) * P + 1
-    col_j <- k * P
-    rel_cols <- seq(col_i, col_j)
-    initial_class_covariance[, , k] <- mcmc_output$covariance[, rel_cols, last_sample]
-  }
-
-  initial_batch_shift <- mcmc_output$batch_shift[, , last_sample]
-  initial_batch_scale <- mcmc_output$batch_scale[, , last_sample]
-
-  is_mvt <- type == "MVT"
-  is_semisupervised <- mcmc_output$Semisupervised
-  initial_class_df <- NULL
-  if (is_mvt) {
-    initial_class_df <- mcmc_output$t_df[last_sample, ]
-  }
-
-  initial_concentration <- mcmc_output$concentration
-
-  sample_m_scale <- is.null(m_scale)
-  if(sample_m_scale) {
-    old_lambda2 <- c(mcmc_output$lambda_2)
-  }
-  # rho is always a trace (see above), so always captured for combining.
-  old_rho <- c(mcmc_output$rho)
-
-  labels <- mcmc_output$samples[last_sample, ]
-
-  # Interaction term and batch-weight-prior model specification: these
-  # change what is being fitted (not just how it is being fitted), so a
-  # continuation must reuse them exactly, not silently fall back to their
-  # defaults (include_interaction = FALSE, batch_weight_prior = "global").
-  include_interaction <- isTRUE(mcmc_output$include_interaction)
-  gamma_proposal_window <- mcmc_output$final_gamma_proposal_window %||% mcmc_output$gamma_proposal_window %||% 0.1
-  a_gamma <- mcmc_output$a_gamma %||% 2.0
-  b_gamma <- mcmc_output$b_gamma %||% 1.0
-
-  batch_weight_prior <- mcmc_output$batch_weight_prior %||% "global"
-  batch_coordinates <- mcmc_output$batch_coordinates
-  if (is.null(batch_coordinates) || length(batch_coordinates) == 0) {
-    batch_coordinates <- NULL
-  }
-  eta_proposal_window <- mcmc_output$final_eta_proposal_window %||% mcmc_output$eta_proposal_window %||% 0.1
-  sample_gp_hyperparameters <- isTRUE(mcmc_output$sample_gp_hyperparameters)
-  gp_hyperparameter_proposal_window <- mcmc_output$final_gp_hyperparameter_proposal_window %||%
-    mcmc_output$gp_hyperparameter_proposal_window %||% 0.1
-  pp_tau2_shape <- mcmc_output$pp_tau2_shape %||% 2.0
-  pp_tau2_rate <- mcmc_output$pp_tau2_rate %||% 1.0
-  pp_mu_prior_sd <- mcmc_output$pp_mu_prior_sd %||% 10.0
-
-  # Resume the GP hyperparameters from their last sampled value rather than
-  # restarting from the original fixed/prior value, matching the treatment
-  # of every other continued parameter.
-  gp_tau2 <- if (!is.null(mcmc_output$gp_tau2)) mcmc_output$gp_tau2[last_sample] else 1.0
-  gp_length_scale <- if (!is.null(mcmc_output$gp_length_scale)) mcmc_output$gp_length_scale[last_sample] else 1.0
-  gp_kernel <- mcmc_output$gp_kernel %||% "matern32" # fits from before the kernel option were stationary
-
-  # rho is always a per-iteration trace (constant unless sample_s_scale -
-  # see batchSemiSupervisedMixtureModel.R), so resume from its last value
-  # exactly like the GP hyperparameters above, not the whole vector.
-  sample_s_scale <- isTRUE(mcmc_output$sample_s_scale)
-  rho <- if (!is.null(mcmc_output$rho)) mcmc_output$rho[last_sample] else 3.0
-  s_scale_shape <- mcmc_output$s_scale_shape %||% 2.0
-  s_scale_rate <- mcmc_output$s_scale_rate %||% 1.0
-  s_scale_proposal_window <- mcmc_output$final_s_scale_proposal_window %||%
-    mcmc_output$s_scale_proposal_window %||% 0.1
-
-  # Bundle the resumed proposal windows into `control` (see
-  # ?batchmixControl) rather than forwarding them as individual, now-
-  # deprecated arguments - this is an ordinary continuation, not a call
-  # site that should warn on every use. `auto_tune = FALSE`: the previous
-  # chain already tuned these (if it was tuning at all - see above),
-  # further adaptation is not restarted.
-  resumed_control <- batchmixControl(
-    mu_proposal_window = mu_proposal_window,
-    cov_proposal_window = cov_proposal_window,
-    m_proposal_window = m_proposal_window,
-    S_proposal_window = S_proposal_window,
-    t_df_proposal_window = t_df_proposal_window,
-    gamma_proposal_window = gamma_proposal_window,
-    eta_proposal_window = eta_proposal_window,
-    gp_hyperparameter_proposal_window = gp_hyperparameter_proposal_window,
-    s_scale_proposal_window = s_scale_proposal_window,
-    auto_tune = FALSE
+  # State the drivers otherwise initialise from defaults or prior draws.
+  last_slice <- function(x, nr, nc) if (is.null(x)) NULL else matrix(x[, , last], nr, nc)
+  last_col <- function(x) if (is.null(x)) NULL else as.numeric(x[, last])
+  state <- list(
+    eta_logit = last_slice(mcmc_output$eta_logit, B, K_max),
+    pp_mu = last_col(mcmc_output$pp_mu),
+    pp_tau2 = last_col(mcmc_output$pp_tau2),
+    gp_beta = last_col(mcmc_output$gp_beta),
+    gamma = if (isTRUE(mcmc_output$include_interaction)) last_slice(mcmc_output$gamma, P, K_max * B) else NULL,
+    tau2_interaction = if (isTRUE(mcmc_output$include_interaction)) as.numeric(mcmc_output$tau2_interaction) else NULL,
+    lambda_2 = if (sample_m_scale) as.numeric(mcmc_output$lambda_2)[last] else NULL
   )
+  state <- state[!vapply(state, is.null, logical(1))]
+
+  # The batch-scale prior keeps its mean, theta / (rho - 1), fixed while rho
+  # moves, so resuming at the last rho needs the matching theta.
+  sample_s_scale <- isTRUE(mcmc_output$sample_s_scale)
+  rho <- as.numeric(mcmc_output$rho)[last]
+  theta <- if (sample_s_scale && !is.null(mcmc_output$s_scale_prior_mean)) {
+    mcmc_output$s_scale_prior_mean * (rho - 1)
+  } else {
+    mcmc_output$theta
+  }
+
+  # Resume from the tuned proposal windows and stop adapting. The drivers
+  # report cov, S, t_df and sigma windows on their internal (reciprocal)
+  # scale, so those are inverted back to the scale batchmixControl() takes.
+  tuned <- function(name, inverted = FALSE) {
+    final <- mcmc_output[[paste0("final_", name)]]
+    if (is.null(final)) return(mcmc_output[[name]])
+    if (inverted) 1 / final else final
+  }
+  windows <- list(
+    mu_proposal_window = tuned("mu_proposal_window"),
+    cov_proposal_window = tuned("cov_proposal_window", inverted = TRUE),
+    r_proposal_window = tuned("r_proposal_window"),
+    sigma_proposal_window = tuned("sigma_proposal_window", inverted = TRUE),
+    m_proposal_window = tuned("m_proposal_window"),
+    S_proposal_window = tuned("S_proposal_window", inverted = TRUE),
+    t_df_proposal_window = tuned("t_df_proposal_window", inverted = TRUE),
+    gamma_proposal_window = tuned("gamma_proposal_window"),
+    eta_proposal_window = tuned("eta_proposal_window"),
+    gp_hyperparameter_proposal_window = tuned("gp_hyperparameter_proposal_window"),
+    s_scale_proposal_window = tuned("s_scale_proposal_window")
+  )
+  windows <- windows[!vapply(windows, is.null, logical(1))]
+  resumed_control <- do.call(batchmixControl, c(windows, list(auto_tune = FALSE)))
+
+  batch_coordinates <- mcmc_output$batch_coordinates
+  if (length(batch_coordinates) == 0) batch_coordinates <- NULL
 
   new_samples <- batchSemiSupervisedMixtureModel(X,
     n_iter,
@@ -213,275 +164,90 @@ continueChain <- function(mcmc_output,
     batch_vec,
     type,
     K_max = K_max,
-    concentration = initial_concentration,
+    concentration = mcmc_output$concentration,
     control = resumed_control,
     m_scale = m_scale,
     rho = rho,
     theta = theta,
+    sample_s_scale = sample_s_scale,
+    s_scale_shape = mcmc_output$s_scale_shape %||% 2.0,
+    s_scale_rate = mcmc_output$s_scale_rate %||% 1.0,
+    eta = mcmc_output$eta %||% 1.0,
+    a_gamma = mcmc_output$a_gamma %||% 2.0,
+    b_gamma = mcmc_output$b_gamma %||% 1.0,
     initial_class_means = initial_class_means,
     initial_class_covariance = initial_class_covariance,
     initial_class_df = initial_class_df,
     initial_batch_shift = initial_batch_shift,
     initial_batch_scale = initial_batch_scale,
-    include_interaction = include_interaction,
-    a_gamma = a_gamma,
-    b_gamma = b_gamma,
-    batch_weight_prior = batch_weight_prior,
+    include_interaction = isTRUE(mcmc_output$include_interaction),
+    batch_weight_prior = mcmc_output$batch_weight_prior %||% "global",
     batch_coordinates = batch_coordinates,
-    gp_tau2 = gp_tau2,
-    gp_length_scale = gp_length_scale,
-    gp_kernel = gp_kernel,
-    sample_gp_hyperparameters = sample_gp_hyperparameters,
-    pp_tau2_shape = pp_tau2_shape,
-    pp_tau2_rate = pp_tau2_rate,
-    pp_mu_prior_sd = pp_mu_prior_sd,
-    sample_s_scale = sample_s_scale,
-    s_scale_shape = s_scale_shape,
-    s_scale_rate = s_scale_rate
+    gp_tau2 = if (!is.null(mcmc_output$gp_tau2)) as.numeric(mcmc_output$gp_tau2)[last] else NULL,
+    gp_length_scale = if (!is.null(mcmc_output$gp_length_scale)) as.numeric(mcmc_output$gp_length_scale)[last] else 1.0,
+    gp_kernel = mcmc_output$gp_kernel %||% "matern32", # fits from before the kernel option were stationary
+    sample_gp_hyperparameters = isTRUE(mcmc_output$sample_gp_hyperparameters),
+    pp_tau2_shape = mcmc_output$pp_tau2_shape %||% 2.0,
+    pp_tau2_rate = mcmc_output$pp_tau2_rate %||% 1.0,
+    pp_mu_prior_sd = mcmc_output$pp_mu_prior_sd %||% 10.0,
+    column_type = mcmc_output$column_type,
+    censor_code = mcmc_output$censor_code,
+    verbose = FALSE,
+    .warm_start = list(state = state)
   )
 
-  if (keep_old_samples) {
-    n_iter_eff <- floor(n_iter / thin)
+  # Record the model as originally specified, not the resumed values passed
+  # to restart it.
+  new_samples$theta <- mcmc_output$theta
+  new_samples$auto_tune <- mcmc_output$auto_tune
+  new_samples$n_burn <- mcmc_output$n_burn
+  new_samples$alpha <- mcmc_output$alpha
 
-    n_iter_comb_eff <- n_iter_eff + n_iter_eff_old
-
-    # n_iter_comb is has to be calculated this way. Reason, consider n_iter_old = 107,
-    # n_iter = 113, thin = 10; then n_iter_old + n_iter = 220, 220 / 10 = 22, but we only
-    # record n_iter_eff_old = floor(107 / 10) = 10, n_iter_eff = floor(113 / 10) = 11,
-    # n_iter_comb_eff = 21.
-    n_iter_comb <- n_iter_comb_eff * thin
-
-    # Let's combine the sampled parameters
-    combined_allocation_samples <- rbind(
-      mcmc_output$samples,
-      new_samples$samples
-    )
-
-    combined_means <- array(c(mcmc_output$means, new_samples$means),
-      dim = c(P, K_max, n_iter_comb_eff)
-    )
-
-    combined_shifts <- array(
-      c(
-        mcmc_output$batch_shift,
-        new_samples$batch_shift
-      ),
-      dim = c(P, B, n_iter_comb_eff)
-    )
-
-    combined_scales <- array(
-      c(
-        mcmc_output$batch_scale,
-        new_samples$batch_scale
-      ),
-      dim = c(P, B, n_iter_comb_eff)
-    )
-
-    combined_mean_sums <- array(
-      c(
-        mcmc_output$mean_sum,
-        new_samples$mean_sum
-      ),
-      dim = c(P, K_max * B, n_iter_comb_eff)
-    )
-
-    combined_covariances <- array(
-      c(
-        mcmc_output$covariance,
-        new_samples$covariance
-      ),
-      dim = c(P, P * K_max, n_iter_comb_eff)
-    )
-
-    combined_covariance_comb <- array(
-      c(
-        mcmc_output$cov_comb,
-        new_samples$cov_comb
-      ),
-      dim = c(P, P * K_max * B, n_iter_comb_eff)
-    )
-
-    combined_weights <- rbind(mcmc_output$weights, new_samples$weights)
-
-    comb_cov_acceptance_rate <- ((mcmc_output$cov_acceptance_rate * n_iter_old +
-      new_samples$cov_acceptance_rate * n_iter)
-    / (n_iter_old + n_iter)
-    )
-
-    comb_mu_acceptance_rate <- ((mcmc_output$mu_acceptance_rate * n_iter_old +
-      new_samples$mu_acceptance_rate * n_iter)
-    / (n_iter_old + n_iter)
-    )
-
-    comb_m_acceptance_rate <- ((mcmc_output$m_acceptance_rate * n_iter_old +
-      new_samples$m_acceptance_rate * n_iter)
-    / (n_iter_old + n_iter)
-    )
-
-    comb_S_acceptance_rate <- ((mcmc_output$S_acceptance_rate * n_iter_old +
-      new_samples$S_acceptance_rate * n_iter)
-    / (n_iter_old + n_iter)
-    )
-    
-    if(sample_m_scale) {
-      comb_lambda2 <- c(old_lambda2, new_samples$lambda_2)
-    }
-    comb_rho <- c(old_rho, new_samples$rho)
-
-
-    if (type == "MVT") {
-      comb_t_df_acceptance_rate <- ((mcmc_output$t_df_acceptance_rate * n_iter_old +
-        new_samples$t_df_acceptance_rate * n_iter)
-      / (n_iter_old + n_iter)
-      )
-
-      comb_t_df <- rbind(mcmc_output$t_df, new_samples$t_df)
-    }
-
-    # Interaction term: gamma is a proper per-iteration trace (P x K*B x
-    # iterations); tau2_interaction is only ever the current value (like a
-    # sampled parameter's current state, not a trace), so it needs no
-    # combining - new_samples$tau2_interaction is already the right thing.
-    if (include_interaction) {
-      combined_gamma <- array(
-        c(mcmc_output$gamma, new_samples$gamma),
-        dim = c(P, K_max * B, n_iter_comb_eff)
-      )
-      comb_gamma_acceptance_rate <- ((mcmc_output$gamma_acceptance_rate * n_iter_old +
-        new_samples$gamma_acceptance_rate * n_iter)
-      / (n_iter_old + n_iter)
-      )
-
-      new_samples$gamma <- combined_gamma
-      new_samples$gamma_acceptance_rate <- comb_gamma_acceptance_rate
-    }
-
-    # Batch-weight-prior model: w_batch/eta_logit are B x K x iterations
-    # traces returned unconditionally (even batch_weight_prior = "global"
-    # returns one, just constant across batches within an iteration), so
-    # these are always combined; gp_tau2/gp_length_scale (iterations x 1)
-    # and pp_mu/pp_tau2 (K x iterations) only exist for "gp"/
-    # "partial_pooling" respectively - three different conventions
-    # inherited from the underlying C++ wrappers, each combined along its
-    # own iteration axis.
-    combined_w_batch <- array(
-      c(mcmc_output$w_batch, new_samples$w_batch),
-      dim = c(B, K_max, n_iter_comb_eff)
-    )
-    combined_eta_logit <- array(
-      c(mcmc_output$eta_logit, new_samples$eta_logit),
-      dim = c(B, K_max, n_iter_comb_eff)
-    )
-    comb_eta_acceptance_rate <- ((mcmc_output$eta_acceptance_rate * n_iter_old +
-      new_samples$eta_acceptance_rate * n_iter)
-    / (n_iter_old + n_iter)
-    )
-
-    new_samples$w_batch <- combined_w_batch
-    new_samples$eta_logit <- combined_eta_logit
-    new_samples$eta_acceptance_rate <- comb_eta_acceptance_rate
-
-    if (batch_weight_prior == "partial_pooling") {
-      new_samples$pp_mu <- cbind(mcmc_output$pp_mu, new_samples$pp_mu)
-      new_samples$pp_tau2 <- cbind(mcmc_output$pp_tau2, new_samples$pp_tau2)
-    }
-
-    if (batch_weight_prior == "gp") {
-      new_samples$gp_tau2 <- rbind(mcmc_output$gp_tau2, new_samples$gp_tau2)
-      new_samples$gp_length_scale <- rbind(mcmc_output$gp_length_scale, new_samples$gp_length_scale)
-      new_samples$gp_beta <- cbind(mcmc_output$gp_beta, new_samples$gp_beta)
-      if (sample_gp_hyperparameters) {
-        comb_gp_hyperparameter_acceptance_rate <- ((mcmc_output$gp_hyperparameter_acceptance_rate * n_iter_old +
-          new_samples$gp_hyperparameter_acceptance_rate * n_iter)
-        / (n_iter_old + n_iter)
-        )
-        new_samples$gp_hyperparameter_acceptance_rate <- comb_gp_hyperparameter_acceptance_rate
-      }
-    }
-
-    # if(is_semisupervised) {
-    comb_allocation_probs <- array(
-      c(
-        mcmc_output$alloc,
-        new_samples$alloc
-      ),
-      dim = c(N, K_max, n_iter_comb_eff)
-    )
-
-    # }
-
-    comb_complete_likelihood <- rbind(
-      mcmc_output$complete_likelihood,
-      new_samples$complete_likelihood
-    )
-
-    comb_observed_likelihood <- rbind(
-      mcmc_output$observed_likelihood,
-      new_samples$observed_likelihood
-    )
-
-    comb_bic <- rbind(
-      mcmc_output$BIC,
-      new_samples$BIC
-    )
-
-
-    comb_inferred_data <- array(
-      c(
-        mcmc_output$batch_corrected_data,
-        new_samples$batch_corrected_data
-      ),
-      dim = c(N, P, n_iter_comb_eff)
-    )
-
-    # latent_data: the per-sweep completed-data draw (identical to X where
-    # nothing is missing/censored/binary for that type) returned by every
-    # sampler type. A proper per-iteration trace like batch_corrected_data,
-    # so combined the same way.
-    if (!is.null(mcmc_output$latent_data) && !is.null(new_samples$latent_data)) {
-      new_samples$latent_data <- array(
-        c(
-          mcmc_output$latent_data,
-          new_samples$latent_data
-        ),
-        dim = c(N, P, n_iter_comb_eff)
-      )
-    }
-
-    new_samples$n_iter <- n_iter_comb
-
-    new_samples$means <- combined_means
-    new_samples$covariance <- combined_covariances
-    new_samples$batch_shift <- combined_shifts
-    new_samples$batch_scale <- combined_scales
-    new_samples$mean_sum <- combined_mean_sums
-    new_samples$cov_comb <- combined_covariance_comb
-
-    new_samples$weights <- combined_weights
-    new_samples$cov_acceptance_rate <- comb_cov_acceptance_rate
-    new_samples$mu_acceptance_rate <- comb_mu_acceptance_rate
-    new_samples$m_acceptance_rate <- comb_m_acceptance_rate
-    new_samples$S_acceptance_rate <- comb_S_acceptance_rate
-
-    new_samples$observed_likelihood <- comb_observed_likelihood
-    new_samples$complete_likelihood <- comb_complete_likelihood
-    new_samples$BIC <- comb_bic
-
-    new_samples$samples <- combined_allocation_samples
-    new_samples$alloc <- comb_allocation_probs
-    new_samples$batch_corrected_data <- comb_inferred_data
-
-    if(sample_m_scale) {
-      new_samples$lambda_2 <- comb_lambda2
-    }
-    new_samples$rho <- comb_rho
-
-    if (is_mvt) {
-      new_samples$t_df <- comb_t_df
-      new_samples$t_df_acceptance_rate <- comb_t_df_acceptance_rate
-    }
-
+  if (!keep_old_samples) {
+    return(new_samples)
   }
 
-  new_samples
+  .combineChainSegments(mcmc_output, new_samples, n_iter_old, n_iter)
+}
+
+# Joins two consecutive segments of one chain. Every per-draw trace is bound
+# along its draw axis; every acceptance rate becomes the iteration-weighted
+# mean of the two segments'. Fields not listed (settings, final windows,
+# current-value-only state such as tau2_interaction) are the new segment's.
+.combineChainSegments <- function(old, new, n_iter_old, n_iter_new) {
+  draws_in_rows <- c(
+    "samples", "weights", "t_df", "observed_likelihood", "complete_likelihood",
+    "BIC", "lambda_2", "rho", "gp_tau2", "gp_length_scale"
+  )
+  draws_in_cols <- c("pp_mu", "pp_tau2", "gp_beta")
+  draws_in_slices <- c(
+    "means", "covariance", "batch_shift", "batch_scale", "mean_sum", "cov_comb",
+    "alloc", "batch_corrected_data", "latent_data", "gamma", "w_batch", "eta_logit"
+  )
+
+  out <- new
+  for (name in c(draws_in_rows, draws_in_cols, draws_in_slices)) {
+    a <- old[[name]]
+    b <- new[[name]]
+    if (is.null(a) || is.null(b)) next
+    out[[name]] <- if (name %in% draws_in_rows) {
+      rbind(as.matrix(a), as.matrix(b))
+    } else if (name %in% draws_in_cols) {
+      cbind(a, b)
+    } else {
+      d <- dim(a)
+      array(c(a, b), dim = c(d[1], d[2], d[3] + dim(b)[3]))
+    }
+  }
+
+  for (name in grep("_acceptance_rate$", names(new), value = TRUE)) {
+    if (is.null(old[[name]])) next
+    out[[name]] <- (old[[name]] * n_iter_old + new[[name]] * n_iter_new) / (n_iter_old + n_iter_new)
+  }
+
+  # Saved draws are floor(n_iter / thin) per segment, so the combined
+  # iteration count is the saved count times thin, not the sum of the two
+  # n_iter (e.g. n_iter 107 and 113 with thin 10 save 10 + 11 = 21 draws).
+  out$n_iter <- (floor(n_iter_old / old$thin) + floor(n_iter_new / new$thin)) * old$thin
+  out
 }

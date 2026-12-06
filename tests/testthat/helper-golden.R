@@ -43,5 +43,17 @@ expect_matches_golden <- function(value, name, dir = testthat::test_path("fixtur
     class(x) <- NULL
     x
   }
-  testthat::expect_equal(strip_class(value), strip_class(golden), tolerance = 0)
+  value <- strip_class(value)
+  golden <- strip_class(golden)
+
+  # Named lists are compared element by element, by name: the order in which
+  # the C++ driver happens to build its output list is not part of what the
+  # fixtures pin (the samplers' four drivers built it in four different
+  # orders until they were merged into one). The set of names must still
+  # match exactly, and every element must still be identical.
+  if (is.list(value) && is.list(golden) && !is.null(names(golden))) {
+    testthat::expect_setequal(names(value), names(golden))
+    value <- value[names(golden)]
+  }
+  testthat::expect_equal(value, golden, tolerance = 0)
 }

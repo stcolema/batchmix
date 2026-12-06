@@ -46,17 +46,17 @@ private:
 public:
 
 
-  arma::uword K = 0, B = 0, N = 0, P = 0, K_occ = 0, accepted = 0, N_fixed = 0;
+  arma::uword K = 0, B = 0, N = 0, P = 0, K_occ = 0, accepted = 0;
 
 
   double observed_likelihood = 0.0,
     BIC = 0.0,
     complete_likelihood = 0.0;
 
-  // fixed/unfixed_ind: which labels are observed (semi-supervised) vs. to be
-  // sampled. A fixed vector of all zeroes gives the fully unsupervised model
-  // - see updateAllocation().
-  arma::uvec labels, N_k, batch_vec, N_b, KB_inds, B_inds, fixed, unfixed_ind;
+  // fixed: which labels are observed (semi-supervised) vs. to be sampled. A
+  // fixed vector of all zeroes gives the fully unsupervised model - see
+  // updateAllocation().
+  arma::uvec labels, N_k, batch_vec, N_b, KB_inds, B_inds, fixed;
   arma::vec concentration, ll, likelihood;
   arma::umat members;
   // alloc: the per-item allocation probability matrix. For fixed items this
@@ -167,8 +167,8 @@ public:
   //
   //   weight_prior_type == 2 ("gp"): each class's logits are linked across
   //     batches by a Gaussian process over an ordered/spatial
-  //     batch_coordinates covariate (maternKernel32() +
-  //     multinomialLogitGPLogKernel() in genericFunctions.h/.cpp), for
+  //     batch_coordinates covariate (maternKernel32() in genericFunctions.cpp
+  //     and sampler::updateGPWeights()), for
   //     batches with a genuine, known ordering in time or space where nearby
   //     batches are expected to be more similar than distant ones. Use
   //     "partial pooling" instead whenever that ordering/distance isn't
@@ -220,8 +220,8 @@ public:
   //
   //     The GP prior's quadratic form is evaluated via a triangular solve
   //     against gp_chol (the covariance's Cholesky factor), never via an
-  //     explicit matrix inverse - see multinomialLogitGPLogKernel() in
-  //     genericFunctions.h for why this, not gp_cov's inverse, is the
+  //     explicit matrix inverse - see sampler::updateGPWeights() for why
+  //     this, not gp_cov's inverse, is the
   //     numerically-preferred modern approach; gp_cov_inv does not exist as
   //     a field for this reason. Similarly, gpHyperparameterMetropolis()
   //     proposes new (tau2, length_scale) via a non-centred/whitened
@@ -324,6 +324,10 @@ public:
                                    arma::uword _gp_kernel_type = 0);
   arma::mat computeBatchClassCounts();
   void updateSimplexFromLogits();
+
+  // Restore the weight-prior and interaction state an earlier chain ended
+  // in (see continueChain()). Absent entries keep their initial values.
+  void setWarmStartState(const Rcpp::List& state);
   void updateGPWeights();
   void updatePartialPoolingWeights();
   void gpHyperparameterMetropolis();
@@ -339,10 +343,10 @@ public:
   // Wilson, 2018, "GPyTorch," NeurIPS), used because no fixed proportional
   // jitter is safe for every possible batch_coordinates configuration (see
   // initialiseBatchWeightPrior()). Deliberately factorises via chol(), not
-  // inv_sympd(): every consumer of the result (multinomialLogitGPLogKernel(),
+  // inv_sympd(): every consumer of the result (updateGPWeights(),
   // gpHyperparameterMetropolis()'s whitening step) only ever needs a
   // triangular solve against the Cholesky factor, never the covariance's
-  // explicit inverse - see genericFunctions.h for why that is the
+  // explicit inverse - see updateGPWeights() for why that is the
   // numerically-preferred modern approach. Shared by
   // initialiseBatchWeightPrior() and gpHyperparameterMetropolis(), the two
   // places a covariance is built from scratch for a candidate (tau2,
@@ -352,20 +356,28 @@ public:
     arma::mat& cov, arma::mat& chol_factor, double& jitter_used
   );
 
-  // Extra free-parameter count (beyond each concrete calcBIC()'s baseline
+  // Extra free-parameter count (beyond calcBIC()'s baseline
   // cluster/batch terms) contributed by the opt-in interaction term and/or
   // batch-specific weight prior, when either is switched on. Shared across
   // every concrete sampler since it only touches members declared here
   // (K_occ/B/P/include_interaction/weight_prior_type/
-  // sample_gp_hyperparameters) - see calcBIC() in each subclass, and
+  // sample_gp_hyperparameters) - see calcBIC() below, and
   // sampleTauInteractionPosterior() above for the (K-1)(B-1)-per-feature
   // effective dimension of gamma this mirrors.
   double structuralExtraBICParams() const;
 
+  // Free parameters per occupied component and per batch, set by each
+  // concrete sampler's constructor; calcBIC() combines them with
+  // structuralExtraBICParams().
+  double n_param_cluster = 0.0, n_param_batch = 0.0;
+
+  // BIC from the current observed log-likelihood. Empty components
+  // contribute no parameters, hence K_occ rather than K.
+  void calcBIC();
+
   // Mixture specific functions (therefore virtual at this level)
   virtual void metropolisStep() = 0;
   virtual void sampleFromPriors() = 0;
-  virtual void calcBIC() = 0;
   virtual arma::vec itemLogLikelihood(arma::vec x, arma::uword b) = 0;
 
 };

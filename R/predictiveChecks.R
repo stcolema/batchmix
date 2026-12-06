@@ -35,10 +35,9 @@
 #' missingness; censoring only affects what is *recorded*, not the
 #' underlying generative draw), so simulating them like any other cell is
 #' the model-consistent replicate. \code{\link{plotPredictiveCheck}}'s
-#' \code{censor_code} argument instead excludes the real data's censored
-#' cells from the *comparison*, since a recorded censoring bound is not the
-#' true value to compare a free replicate draw against - see its
-#' documentation.
+#' \code{censor_code} argument then censors the real data and the
+#' replicates at common limits, so that like is compared with like - see
+#' its documentation.
 #'
 #' @param X Data matrix (items in rows), used only to derive the
 #' empirical-Bayes prior location/scale (its own values are never reused
@@ -61,7 +60,8 @@
 #' \code{0} for a continuous column, \code{1} for a binary/probit column -
 #' see \code{\link{batchSemiSupervisedMixtureModel}}. Required for that type.
 #' @param alpha Symmetric Dirichlet concentration for the prior cluster
-#' weights (ignored if \code{concentration} is given). Only used when the
+#' weights (ignored if \code{concentration} is given); defaults to
+#' \code{1 / K_max}, as in the fitting functions. Only used when the
 #' weights are global (\code{batch_weight_prior = "global"}).
 #' @param concentration K-vector of Dirichlet concentrations for the prior
 #' cluster weights; defaults to \code{rep(alpha, K)}. Only used when the
@@ -115,7 +115,7 @@ simulatePriorPredictive <- function(X,
                                     K_max,
                                     type = c("MVN", "MVT", "MVN_LKJ", "MVN_MIXED"),
                                     column_type = NULL,
-                                    alpha = 1,
+                                    alpha = NULL,
                                     concentration = NULL,
                                     m_scale = NULL,
                                     rho = 3.0,
@@ -166,7 +166,7 @@ simulatePriorPredictive <- function(X,
   B <- length(unique(batch_vec))
 
   if (is.null(concentration)) {
-    concentration <- rep(alpha, K)
+    concentration <- rep(if (is.null(alpha)) 1 / K else alpha, K)
   }
 
   if (is.null(batch_weight_prior)) {
@@ -361,7 +361,7 @@ simulatePriorPredictive <- function(X,
 #' \code{\link{simulatePriorPredictive}}'s documentation for the same device
 #' and why missing/censored cells are not specially handled here (every
 #' replicate is fully observed; \code{\link{plotPredictiveCheck}}'s
-#' \code{censor_code} argument handles the comparison side instead).
+#' \code{censor_code} argument censors both sides at common limits).
 #' @param mcmc_output Output of \code{\link{batchSemiSupervisedMixtureModel}}/
 #' \code{\link{runBatchMix}}.
 #' @param batch_vec The batch label used to fit \code{mcmc_output} (0- or
@@ -415,12 +415,14 @@ simulatePosteriorPredictive <- function(mcmc_output,
   }
   N <- length(batch_vec)
 
-  first_retained <- max(1L, ceiling((burn + thin) / thin))
-  eligible <- seq(first_retained, n_saved)
-  if (length(eligible) == 0) {
+  first_retained <- .firstRetainedDraw(burn, thin)
+  if (first_retained > n_saved) {
     stop("No retained iterations remain after applying `burn`.")
   }
-  draw_idx <- sample(eligible, size = min(n_draws, length(eligible)), replace = FALSE)
+  eligible <- seq.int(first_retained, n_saved)
+  # Indexing, not sample(eligible): with one eligible draw, sample() would
+  # draw from 1:eligible instead.
+  draw_idx <- eligible[sample.int(length(eligible), size = min(n_draws, length(eligible)))]
 
   simulate_one <- function(r) {
     labels_r <- mcmc_output$samples[r, ]

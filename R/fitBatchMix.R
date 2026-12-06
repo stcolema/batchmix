@@ -24,8 +24,9 @@
 #' @param convergence_burn Number of iterations treated as burn-in when
 #' assessing convergence across the chains just run (see
 #' ``assessConvergence``); does not affect the returned chains themselves,
-#' only the diagnostics attached to them. Defaults to half of ``n_iter``. Only
-#' used if ``n_chains >= 2``.
+#' only the diagnostics attached to them. Defaults to half of ``n_iter``, or
+#' the adaptation period ``n_burn`` if that is longer. Only used if
+#' ``n_chains >= 2``.
 #' @inheritParams runBatchMix
 #' @param auto_tune,n_burn,mu_proposal_window,cov_proposal_window,m_proposal_window,S_proposal_window,t_df_proposal_window
 #' \strong{Deprecated}: pass these inside \code{control = batchmixControl(...)}
@@ -113,7 +114,7 @@ fitBatchMix <- function(X,
                         K_max = NULL,
                         initial_labels = NULL,
                         fixed = NULL,
-                        alpha = 1,
+                        alpha = NULL,
                         # -- MCMC control --
                         control = batchmixControl(),
                         auto_tune = TRUE,

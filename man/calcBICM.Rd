@@ -2,7 +2,7 @@
 % Please edit documentation in R/convergenceDiagnostics.R
 \name{calcBICM}
 \alias{calcBICM}
-\title{BICM: the Bayesian information criterion at the best posterior draw}
+\title{BICM: a posterior-simulation analogue of BIC}
 \usage{
 calcBICM(chain, burn = NULL)
 }
@@ -12,38 +12,56 @@ calcBICM(chain, burn = NULL)
 output of \code{\link{fitBatchMix}}).}
 
 \item{burn}{Number of iterations to discard as burn-in. Defaults to half
-the chain length, as in \code{\link{assessConvergence}}.}
+the chain length, or the adaptation period \code{n_burn} of an
+auto-tuned chain if that is longer, as in \code{\link{assessConvergence}}.}
 }
 \value{
-A single number: the BICM of the chain.
+A single number: the BICM of the chain, with attributes
+\code{l_max} (\eqn{\hat{\ell}_{\max}}) and \code{d_eff} (\eqn{\hat{d}}).
 }
 \description{
-The per-iteration \code{BIC} stored in a chain plugs the
-log-likelihood at a \emph{single posterior draw} into the BIC formula.
-A posterior draw sits below the maximum-likelihood fit by roughly half the
-number of free parameters (in regular models; mixtures are not regular, so
-this is only a guide), so the per-draw BIC penalises complexity about twice
-over and is noisy from draw to draw; it is a useful \emph{trace} but not a
-good model-selection value. \code{calcBICM()} instead returns the BICM of
-Raftery, Newton, Satagopan & Krivitsky (2007, "Estimating the integrated
-likelihood via posterior simulation using the harmonic mean identity", in
-\emph{Bayesian Statistics 8}, OUP), which uses the largest log-likelihood
-found among the posterior draws as the estimate of the maximised
-likelihood. Here that is the maximum over the retained draws of
-\eqn{2 \log L_t - \nu_t \log N}, where \eqn{\nu_t} is the number of free
-parameters at draw \eqn{t} (which varies with the number of occupied
-components), i.e. the maximum of the stored per-draw \code{BIC}. Higher is
+Returns the BICM of Raftery, Newton, Satagopan & Krivitsky
+(2007, "Estimating the integrated likelihood via posterior simulation
+using the harmonic mean identity", in \emph{Bayesian Statistics 8}, OUP,
+eq. 18),
+\deqn{\mathrm{BICM} = 2 \hat{\ell}_{\max} - \hat{d} \log N,}
+where \eqn{\hat{\ell}_{\max} = \bar{\ell} + s^2_\ell} and
+\eqn{\hat{d} = 2 s^2_\ell}, with \eqn{\bar{\ell}} and \eqn{s^2_\ell} the
+mean and variance of the log-likelihood over the retained posterior
+draws. Equivalently \eqn{\mathrm{BICM} = 2\{\bar{\ell} - s^2_\ell(\log N - 1)\}}.
+The estimators come from the approximation that
+\eqn{\ell_{\max} - \ell_t} is Gamma(d/2, 1) a posteriori, so that its
+mean and variance are both \eqn{d/2}. \eqn{\hat{d}} is an effective number
+of parameters, estimated from the draws rather than counted. Higher is
 better, as elsewhere in this package.
 
-\strong{Caveats.} (i) The maximum over draws is an upward-biased,
-increasingly extreme statistic for very long chains, so compare BICM
-across models fitted with chains of comparable length. (ii) The
-likelihood is that of the sampler's working data: for an item with
-missing entries (and for the probit/censored columns of
+The log-likelihood is the chain's \code{observed_likelihood} trace: each
+unlabelled item's density marginalised over its label,
+\eqn{\log \sum_k w_k f(x_n \mid \theta_k)}, and each labelled
+(\code{fixed}) item's joint density at its known label. Raftery et al.
+advise against estimating \eqn{\ell_{\max}} by the largest log-likelihood
+among the draws, which can fall well short of it when there are many
+parameters; earlier versions of this function did that.
+
+\strong{Caveats.} (i) The Gamma approximation, and BIC's asymptotic
+justification, are weak for mixtures, whose posteriors are not regular;
+treat BICM as a rough guide and prefer predictive criteria
+(\code{\link{pointwiseLogLik}} with the \code{loo} package) for fully
+Bayesian comparison. (ii) \eqn{\hat{d}} depends on the posterior variance
+of the log-likelihood, so it needs enough well-mixed draws; check
+convergence first (\code{\link{assessConvergence}}). (iii) \eqn{N}, the
+number of items, is taken as the sample size; Raftery et al. note that
+the sample size is not always well defined in hierarchical models.
+(iv) The likelihood is that of the sampler's working data: for an item
+with missing entries (and for the probit/censored columns of
 \code{type = "MVN_MIXED"}) it includes the imputed or latent values
 rather than integrating them out, so BICM is not the criterion for the
 observed data when there are missing, censored or binary entries and
-should not be used to compare against a model without them. (iii) It
-inherits BIC's asymptotic justification, which is weak for mixtures; for
-fully Bayesian comparison prefer predictive criteria.
+should not be used to compare against a model without them.
+}
+\references{
+Raftery, A. E., Newton, M. A., Satagopan, J. M. and
+Krivitsky, P. N. (2007). Estimating the integrated likelihood via
+posterior simulation using the harmonic mean identity. In
+\emph{Bayesian Statistics 8}, 1-45. Oxford University Press.
 }

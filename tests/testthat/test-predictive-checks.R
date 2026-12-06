@@ -129,29 +129,6 @@ test_that("plotPredictiveCheck() warns when style = 'density' is used on an appa
   p_stat <- plotPredictiveCheck(X, sims, style = "statistic", column = 2, statistic = mean)
   expect_s3_class(p_stat, "ggplot")
 
-  # censor_code excludes flagged cells from the observed-side statistic:
-  # inject an extreme value into a handful of cells and confirm the
-  # statistic changes once those cells are marked censored.
-  X_outlier <- X
-  outlier_idx <- 1:5
-  X_outlier[outlier_idx, 1] <- 1000
-  censor_code <- matrix(0L, N, P)
-  censor_code[outlier_idx, 1] <- 1L
-
-  full_mean <- mean(X_outlier[, 1])
-  masked_stat <- attr(
-    plotPredictiveCheck(X_outlier, sims, style = "statistic", column = 1, censor_code = censor_code),
-    "class"
-  )
-  expect_true(!is.null(masked_stat)) # sanity: still returns a plot
-
-  # Directly verify the masking logic used internally: the observed value
-  # with censoring applied should equal the mean of the non-censored cells,
-  # not the outlier-inflated full-column mean.
-  obs_masked <- X_outlier[, 1]
-  obs_masked[censor_code[, 1] != 0] <- NA
-  expect_equal(mean(obs_masked, na.rm = TRUE), mean(X[-outlier_idx, 1]))
-  expect_gt(full_mean, mean(obs_masked, na.rm = TRUE) + 1) # confirms the outliers really do move the naive mean
 })
 
 test_that("simulatePriorPredictive(K = ) is the deprecated name of K_max", {

@@ -13,7 +13,7 @@ getSampledBatchScale(
 )
 }
 \arguments{
-\item{sampled_batch_scale}{A 3D array of sampled batch mean shifts.}
+\item{sampled_batch_scale}{A 3D array of sampled batch scales.}
 
 \item{B}{The number of batches present. Defaults to the number of columns in
 the batch mean matrix from the first sample.}
@@ -48,6 +48,6 @@ thin <- 5
 # MCMC samples
 samples <- runBatchMix(X, n_iter, thin, batch_vec, "MVN")
 
-batch_scale_df <- getSampledBatchShift(samples$batch_scale, n_iter = n_iter, thin = thin)
+batch_scale_df <- getSampledBatchScale(samples$batch_scale, n_iter = n_iter, thin = thin)
 
 }

@@ -18,9 +18,10 @@
 #' its search; it is now done by the local, single-threaded ``minVI()``.
 #' @returns A named list of quantities related to prediction/clustering:
 #'
-#'  * ``allocation_probability``: List with an $(N x K)$ matrix if the model is
-#'    semi-supervised. The point estimate of the allocation probabilities for
-#'    each data point to each class.
+#'  * ``allocation_probability``: For a semi-supervised model, the $(N x K)$
+#'    matrix of allocation probabilities, averaged over chains after aligning
+#'    each chain's component labels to the first chain's. Absent for an
+#'    unsupervised model, whose labels are arbitrary.
 #'
 #'  * ``prob``: $N$ vector of the point estimate of the probability of being
 #'    allocated to the class with the highest probability.
@@ -164,47 +165,52 @@ predictFromMultipleChains <- function(mcmc_outputs,
   merged_outputs$N <- N
   merged_outputs$K <- K
 
+  # Each processed chain is relabelled to its own last draw, so the same
+  # component can carry different labels in different chains. Align every
+  # chain to the first before pooling anything label-dependent: the
+  # permutation maximises the overlap of each chain's draws with the first
+  # chain's reference labelling, holding components with labelled items in
+  # place (see relabelChain()).
+  K_max <- first_chain[["K_max"]]
+  ref <- as.vector(processed_chains[[1]]$samples[nrow(processed_chains[[1]]$samples), ]) + 1L
+  fixed <- processed_chains[[1]][["fixed"]]
+  anchored <- if (is.null(fixed)) integer(0) else sort(unique(ref[fixed == 1]))
+  for (ii in chain_indices[-1]) {
+    ch <- processed_chains[[ii]]
+    z <- ch$samples + 1L
+    perm <- .hungarianComponentPermutation(
+      as.vector(t(z)), rep(ref, nrow(z)), K_max, anchored
+    )
+    if (all(perm == seq_len(K_max))) {
+      next
+    }
+    inv_perm <- integer(K_max)
+    inv_perm[perm] <- seq_len(K_max)
+    ch$samples[] <- perm[z] - 1L
+    if (!is.null(ch$allocation_probability)) {
+      ch$allocation_probability <- ch$allocation_probability[, inv_perm, drop = FALSE]
+    }
+    if (!is.null(ch$weights)) {
+      ch$weights <- ch$weights[, inv_perm, drop = FALSE]
+    }
+    processed_chains[[ii]] <- ch
+  }
+
   merged_outputs$weights <- do.call(rbind, lapply(processed_chains, function(x) x$weights))
   merged_outputs$concentration <- do.call(rbind, lapply(processed_chains, function(x) x$concentration))
 
-  first_chain <- TRUE
-
-  merged_outputs$allocation_probability <- .alloc_prob <- matrix(
-    0,
-    N,
-    K
-  )
-  for (ii in chain_indices) {
-    .curr_chain <- processed_chains[[ii]]
-    in_first_chain <- (ii == 1)
-
-    if (in_first_chain) {
-      merged_outputs$samples <- .curr_chain$samples[, , drop = TRUE]
-    } else {
-      .prev <- merged_outputs$samples
-      .current <- .curr_chain$samples[, , drop = TRUE]
-      merged_outputs$samples <- rbind(.prev, .current)
-    }
-
-    if (is_semisupervised) {
-      .prev <- .alloc_prob
-      .curr <- .curr_chain$allocation_probability
-
-      .alloc_prob <- .prev + .curr
-    }
-  }
+  merged_outputs$samples <- do.call(rbind, lapply(processed_chains, function(x) x$samples))
 
   if (is_semisupervised) {
-    # Normalise the probabilities
-    .alloc_prob <- .alloc_prob / n_chains
-
+    .alloc_prob <- Reduce(`+`, lapply(processed_chains, function(x) x$allocation_probability)) / n_chains
     merged_outputs$allocation_probability <- .alloc_prob
-
-    merged_outputs$prob <- .prob <- apply(.alloc_prob, 1, max)
+    merged_outputs$prob <- apply(.alloc_prob, 1, max)
     merged_outputs$pred <- apply(.alloc_prob, 1, which.max)
   } else {
-    # merged_outputs$psm <- .psm <- createSimilarityMat(merged_outputs$samples)
-    # merged_outputs$pred <- minVI(.psm, merged_outputs$samples, method = "avg")
+    # Allocation probabilities are not summarised for unsupervised fits: the
+    # point estimate comes from the posterior similarity matrix, which does
+    # not depend on the labels.
+    merged_outputs$allocation_probability <- NULL
     .psm <- createSimilarityMat(merged_outputs$samples)
     merged_outputs$pred <- as.vector(minVI(.psm, merged_outputs$samples, method = "greedy"))
   }

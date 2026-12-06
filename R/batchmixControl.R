@@ -108,9 +108,9 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
   window_fields <- setdiff(names(control), c("auto_tune", "n_burn"))
   for (field in window_fields) {
     value <- control[[field]]
-    if (!is.numeric(value) || length(value) != 1L || is.na(value)) {
+    if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || value <= 0) {
       stop(
-        sprintf("batchmixControl(): `%s` must be a single numeric value.", field),
+        sprintf("batchmixControl(): `%s` must be a single positive number.", field),
         call. = FALSE
       )
     }

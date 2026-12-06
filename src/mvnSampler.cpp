@@ -179,7 +179,11 @@ void mvnSampler::sampleMuPrior() {
 void mvnSampler::sampleSPrior() {
   for(uword b = 0; b < B; b++){
     for(uword p = 0; p < P; p++){
-      S(p, b) = S_loc + 1.0 / randg<double>( distr_param(rho, 1.0 / theta ) );
+      if(hasUnitScale(p)) {
+        S(p, b) = 1.0;
+      } else {
+        S(p, b) = S_loc + 1.0 / randg<double>( distr_param(rho, 1.0 / theta ) );
+      }
     }
   }
 };
@@ -253,9 +257,14 @@ void mvnSampler::sScaleConcentrationMetropolis() {
   double rho_proposed = 2.0 + std::exp(log_conc_proposed);
   double theta_proposed = s_scale_prior_mean * (rho_proposed - 1.0);
 
+  // A column with its scale fixed at 1 (see unit_scale_cols) holds no
+  // draw from the batch-scale family, so it does not inform rho.
   double current_score = 0.0, proposed_score = 0.0;
   for (uword b = 0; b < B; b++) {
     for (uword p = 0; p < P; p++) {
+      if(hasUnitScale(p)) {
+        continue;
+      }
       double s_b_p = S(p, b) - S_loc;
       current_score += invGammaLogLikelihood(s_b_p, rho, theta);
       proposed_score += invGammaLogLikelihood(s_b_p, rho_proposed, theta_proposed);
@@ -359,18 +368,6 @@ arma::vec mvnSampler::itemLogLikelihood(arma::vec x, arma::uword b) {
   return(ll);
 };
 
-void mvnSampler::calcBIC(){
-
-  // Each occupied component has a weight, a mean vector and a symmetric
-  // covariance matrix; each batch has a shift vector and a scale vector.
-  // Empty components contribute no parameters, hence K_occ rather than K.
-  // structuralExtraBICParams() adds the interaction term's and/or the
-  // batch-specific weight prior's extra parameters when either is enabled
-  // (both are no-ops, i.e. contribute 0, in the default configuration).
-  BIC = 2 * observed_likelihood - (n_param_cluster * K_occ + n_param_batch * B + structuralExtraBICParams()) * std::log(N);
-
-};
-
 double mvnSampler::groupLikelihood(arma::uvec inds,
                                arma::uvec group_inds,
                                arma::vec cov_det,
@@ -426,7 +423,14 @@ double mvnSampler::sLogKernel(arma::uword b,
     cov_comb_inv
   );
   
+  // The S ~ S_loc + InvGamma(rho, theta) prior is summed over the free
+  // columns only. A column with its scale fixed at 1 = S_loc sits where
+  // that density is undefined (log(0) and theta / 0 would make the kernel,
+  // and the acceptance probability of the whole batch, NaN).
   for(uword p = 0; p < P; p++) {
+    if(hasUnitScale(p)) {
+      continue;
+    }
     score +=  -((rho + 1) * std::log(S_b(p) - S_loc) + theta / (S_b(p) - S_loc));
   }
   return score;
@@ -497,8 +501,15 @@ void mvnSampler::batchScaleMetropolis() {
     next = false;
     acceptance_prob = 0.0, proposed_model_score = 0.0, current_model_score = 0.0;
     proposed_cov_comb.zeros();
+
+    // A column with its scale fixed at 1 (see unit_scale_cols) is never
+    // proposed, so it keeps its current value.
+    S_proposed = S.col(b);
     
     for(uword p = 0; p < P; p++) {
+      if(hasUnitScale(p)) {
+        continue;
+      }
       if((S(p, b) - S_loc) * S_proposal_window < 0.0){ 
         Rcpp::stop("\n\nCurent batch scale equals S_loc");
       }
@@ -530,12 +541,23 @@ void mvnSampler::batchScaleMetropolis() {
     }
     
     proposed_cov_comb = cov;
+    // Inflating the diagonal of a PD matrix keeps it PD in exact arithmetic,
+    // but cov.slice(k) can sit near the edge of the PD cone numerically. A
+    // failed inversion rejects the proposal rather than aborting the
+    // chain.
+    bool cov_ok = true;
     for(uword k = 0; k < K; k++) {
       for(uword p = 0; p < P; p++) {
         proposed_cov_comb.slice(k)(p, p) *= S_proposed(p);
       }
       proposed_cov_comb_log_det(k) = log_det(proposed_cov_comb.slice(k)).real();
-      proposed_cov_comb_inv.slice(k) = inv_sympd(proposed_cov_comb.slice(k));
+      cov_ok = arma::inv_sympd(proposed_cov_comb_inv.slice(k), proposed_cov_comb.slice(k));
+      if(!cov_ok) {
+        break;
+      }
+    }
+    if(!cov_ok) {
+      continue;
     }
     
     proposed_model_score += sLogKernel(b, 
@@ -858,6 +880,10 @@ void mvnSampler::updateBatchCorrectedData() {
   Y = batchCorrectedPosteriorMean(X_t, labels, batch_vec, B, mu, mean_sum, cov, cov_comb_inv);
 }
 
+void mvnSampler::updateClusterCovariance() {
+  clusterCovarianceMetropolis();
+};
+
 void mvnSampler::metropolisStep() {
 
   // Predicting a new batch (see sampler.h): cluster parameters, the
@@ -867,8 +893,9 @@ void mvnSampler::metropolisStep() {
   // should update. batchScaleMetropolis()/batchShiftMetorpolis() stay
   // unconditional - they restrict themselves to predict_batch internally.
   if(!predict_mode) {
-    // Metropolis step for cluster parameters
-    clusterCovarianceMetropolis();
+    // Metropolis step for cluster parameters; the covariance goes first
+    // (see updateClusterCovariance() in mvnSampler.h)
+    updateClusterCovariance();
     clusterMeanMetropolis();
 
     if(sample_m_scale) {

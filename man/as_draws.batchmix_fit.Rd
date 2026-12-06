@@ -74,7 +74,8 @@
 (\code{batchmix_fit_list}).}
 
 \item{burn}{Number of iterations treated as burn in. The default is half of
-\code{n_iter}. Ignored for chains that have been through
+\code{n_iter}, or the adaptation period \code{n_burn} of an auto-tuned
+chain if that is longer. Ignored for chains that have been through
 \code{\link{processMCMCChain}}.}
 
 \item{batch}{Include the batch shifts and scales.}
