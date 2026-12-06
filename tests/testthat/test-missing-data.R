@@ -3,9 +3,8 @@
 # "MVN", "MVT" and "MVN_LKJ" samplers. These generalise the per-sweep Gibbs
 # data augmentation that already existed only for "MVN_MIXED"
 # (mvnSamplerMixed::updateLatentData()) to the other three sampler
-# families - see mvnSampler::updateLatentData(),
-# mvtSampler::updateLatentData() and
-# mvnSamplerSeparationStrategy::updateLatentData().
+# families - see mvnSampler::updateLatentData() (which
+# mvnSamplerSeparationStrategy inherits) and mvtSampler::updateLatentData().
 #
 # Each test below checks, for one sampler family, all three of the
 # requirements this feature exists to satisfy:

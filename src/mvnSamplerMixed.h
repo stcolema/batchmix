@@ -67,7 +67,7 @@ public:
   // computes first is a strict subset of what's needed here).
 
   // A simple column-mean imputation of X, used ONLY to give the base
-  // class's empirical-Bayes prior-hyperparameter calculations (mu_0,
+  // class's empirical-Bayes prior-hyperparameter calculations (xi,
   // global_cov, etc., which use mean()/cov() and do not skip NaN) a
   // finite matrix to work with; it must run before the base class
   // constructors do, i.e. inside this class's member-initializer list,
@@ -121,7 +121,7 @@ public:
   void sigmaMHStep() override;
   void batchScaleMetropolis() override;
 
-  // As mvnSamplerSeparationStrategy::sLogKernel(), but the S ~ S_loc +
+  // As mvnSampler::sLogKernel(), but the S ~ S_loc +
   // InvGamma(rho, theta) prior is summed over continuous columns only. A
   // binary column has S fixed at S_loc, where that density is not defined
   // (log(0) and theta / 0 give a NaN kernel, and with it a NaN acceptance
@@ -131,7 +131,7 @@ public:
     arma::vec cov_comb_log_det,
     arma::cube cov_comb_inv) override;
 
-  // As mvnSamplerSeparationStrategy::sScaleConcentrationMetropolis(), but
+  // As mvnSampler::sScaleConcentrationMetropolis(), but
   // excludes binary/probit columns (column_type == 1) from the InvGamma
   // log-likelihood sum: their S(p, b) is fixed at 1 for identification
   // (see batchScaleMetropolis() above) rather than an actual draw from the

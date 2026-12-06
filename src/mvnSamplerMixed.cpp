@@ -224,7 +224,7 @@ void mvnSamplerMixed::sampleCovPrior() {
   log_sigma.zeros();
   for(uword k = 0; k < K; k++){
     R.slice(k) = sampleLKJCorrelationMatrix(P, eta);
-    log_sigma = randn<vec>(P, distr_param(beta, xi));
+    log_sigma = randn<vec>(P, distr_param(log_sigma_prior_mean, log_sigma_prior_sd));
 
     sigma.col(k) = exp(log_sigma);
     for(uword p = 0; p < P; p++) {
@@ -266,7 +266,7 @@ void mvnSamplerMixed::sampleSPrior() {
   }
 };
 
-// As mvnSamplerSeparationStrategy::batchScaleMetropolis(), but S_{b,p} is
+// As mvnSampler::batchScaleMetropolis(), but S_{b,p} is
 // never proposed (and so never moves from 1) for binary columns p.
 void mvnSamplerMixed::batchScaleMetropolis() {
 
@@ -317,7 +317,7 @@ void mvnSamplerMixed::batchScaleMetropolis() {
     }
 
     proposed_cov_comb = cov;
-    // See mvnSamplerSeparationStrategy::batchScaleMetropolis() for why this
+    // See mvnSampler::batchScaleMetropolis() for why this
     // is guarded rather than assumed: cov.slice(k) can be PD in exact
     // arithmetic yet numerically singular in floating point, and
     // S_proposed only inflates the diagonal, so it cannot fix that - treat
@@ -377,7 +377,7 @@ double mvnSamplerMixed::sLogKernel(arma::uword b,
   return score;
 };
 
-// As mvnSamplerSeparationStrategy::sScaleConcentrationMetropolis(), but
+// As mvnSampler::sScaleConcentrationMetropolis(), but
 // excludes binary/probit columns (column_type == 1) from the InvGamma
 // log-likelihood sum - see the header comment for why.
 void mvnSamplerMixed::sScaleConcentrationMetropolis() {
@@ -486,7 +486,8 @@ void mvnSamplerMixed::sigmaMHStep() {
 
       if(N_k(k) == 0) {
         // Sample fresh from the prior for continuous columns (matching
-        // sampleCovPrior()'s log_sigma ~ N(beta, xi), sigma = exp(log_sigma)),
+        // sampleCovPrior()'s log_sigma ~ N(log_sigma_prior_mean,
+        // log_sigma_prior_sd^2), sigma = exp(log_sigma)),
         // rather than an uncorrected, force-accepted random walk off the
         // cluster's current (possibly stale) sigma - see
         // mvnSamplerSeparationStrategy::sigmaMHStep() for the same fix.
@@ -495,7 +496,7 @@ void mvnSamplerMixed::sigmaMHStep() {
           if(column_type(p) == 1) {
             continue;
           }
-          sigma_proposed(p) = std::exp(arma::randn(distr_param(beta, xi)));
+          sigma_proposed(p) = std::exp(arma::randn(distr_param(log_sigma_prior_mean, log_sigma_prior_sd)));
         }
       }
 

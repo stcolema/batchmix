@@ -520,8 +520,8 @@ void mvnSampler::batchScaleMetropolis() {
     proposed_cov_comb = cov;
     // Inflating the diagonal of a PD matrix keeps it PD in exact arithmetic,
     // but cov.slice(k) can sit near the edge of the PD cone numerically. A
-    // failed inversion rejects the proposal rather than aborting the chain,
-    // as in mvnSamplerSeparationStrategy::batchScaleMetropolis().
+    // failed inversion rejects the proposal rather than aborting the
+    // chain.
     bool cov_ok = true;
     for(uword k = 0; k < K; k++) {
       for(uword p = 0; p < P; p++) {
@@ -857,6 +857,10 @@ void mvnSampler::updateBatchCorrectedData() {
   Y = batchCorrectedPosteriorMean(X_t, labels, batch_vec, B, mu, mean_sum, cov, cov_comb_inv);
 }
 
+void mvnSampler::updateClusterCovariance() {
+  clusterCovarianceMetropolis();
+};
+
 void mvnSampler::metropolisStep() {
 
   // Predicting a new batch (see sampler.h): cluster parameters, the
@@ -866,8 +870,9 @@ void mvnSampler::metropolisStep() {
   // should update. batchScaleMetropolis()/batchShiftMetorpolis() stay
   // unconditional - they restrict themselves to predict_batch internally.
   if(!predict_mode) {
-    // Metropolis step for cluster parameters
-    clusterCovarianceMetropolis();
+    // Metropolis step for cluster parameters; the covariance goes first
+    // (see updateClusterCovariance() in mvnSampler.h)
+    updateClusterCovariance();
     clusterMeanMetropolis();
 
     if(sample_m_scale) {

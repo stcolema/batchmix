@@ -153,6 +153,17 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   keeps its own sampler and, for MVT and MVN_MIXED, one step per posterior draw (fixing
   the degrees of freedom, or pinning a binary column's batch scale at 1). The inputs
   common to all four are passed as one named list. Predictions are bit-identical.
+* The `MVN_LKJ` sampler (`mvnSamplerSeparationStrategy`) derives from the `MVN` sampler
+  instead of copying it. It had duplicated the constructor and 18 methods (the batch
+  updates, the cluster-mean update, the likelihood, the missing-data step and the prior
+  draws), which differed from the `MVN` versions only in comments and in calling the
+  cluster-mean prior's location `mu_0` rather than `xi`. It now keeps only what differs:
+  the R and sigma moves, their prior draw and the decomposition of a supplied
+  covariance. `MVN` runs these through one hook in the shared Metropolis sweep. The
+  log-normal prior on sigma is now held in `log_sigma_prior_mean` and
+  `log_sigma_prior_sd`, previously `beta` and `xi`; the header described `xi` as a
+  variance, but the code used it as a standard deviation. Draws are bit-identical,
+  including for `eta` other than 1.
 * New golden fixtures (`tests/testthat/test-golden-extended.R`) pin, for every model
   type, GP and global weights, sampled GP hyperparameters, the interaction term, fixed
   `lambda_2` and `rho`, missing entries, no auto-tuning, continuation and prediction of a

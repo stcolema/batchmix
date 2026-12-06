@@ -133,10 +133,11 @@ public:
   // Destructor
   virtual ~mvnSampler() { };
   
-  // Parameter specific priors
-  void sampleCovPrior();
+  // Parameter specific priors (sampleCovPrior/sampleSPrior are virtual
+  // because the LKJ and mixed-type samplers replace them)
+  virtual void sampleCovPrior();
   void sampleMuPrior();
-  void sampleSPrior();
+  virtual void sampleSPrior();
   void sampleMPrior();
   
   // M_scale hyperparameter
@@ -195,6 +196,15 @@ public:
   // Metropolis-Hastings sampling for the batch scale and class covariance
   virtual void batchScaleMetropolis();
   virtual void clusterCovarianceMetropolis();
+
+  // The cluster-covariance move of metropolisStep(), run before the
+  // cluster means: clusterCovarianceMetropolis() here, the R and sigma
+  // moves in mvnSamplerSeparationStrategy. The means must come after it:
+  // for an empty cluster, mu_k | cov_k is drawn from N(xi, cov_k / kappa),
+  // so it has to see the covariance just redrawn from its prior, or
+  // (mu_k, cov_k) would not be a draw from their joint prior. For an
+  // occupied cluster the order does not affect validity.
+  virtual void updateClusterCovariance();
   
   // Metropolis sampling for the batch shift and class mean
   virtual void batchShiftMetorpolis();
