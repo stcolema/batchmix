@@ -43,31 +43,20 @@
 //' priors.
 //' @param eta LKJ concentration parameter.
 //' @param sample_m_scale Should the batch shift hyperparameter be sampled?
-//' @param auto_tune,n_burn,include_interaction,gamma_proposal_window,a_gamma,b_gamma,weight_prior_type,batch_coordinates,gp_tau2,gp_length_scale,eta_proposal_window,sample_gp_hyperparameters,gp_hyperparameter_proposal_window,pp_tau2_shape,pp_tau2_rate,pp_mu_prior_sd
-//' Auto-tuning, interaction-term and GP-correlated-weight options; see
-//' sampleSemisupervisedMVN() for the full description of each.
-//' @param gp_kernel_type Integer; 0 = stationary Matern-3/2 (legacy), 1 =
-//' Wiener process (random walk) with diffuse level, 2 = integrated Wiener
-//' process (second-order random walk) with diffuse level and slope - both
-//' non-stationary; ``batch_coordinates`` must then be non-negative (the R
-//' layer rescales them to [0, 1]). Only used if ``weight_prior_type`` is 2.
-//' @param sample_s_scale Bool; if true, the batch-scale prior's
-//' concentration (rho) is estimated by Metropolis-Hastings rather than
-//' held fixed at ``rho``; the prior mean of the batch scale stays fixed. See
-//' ``sampleSemisupervisedMVN()``.
-//' @param a_s,b_s Shape/rate of the Gamma hyperprior on (rho - 2); only
-//' used if ``sample_s_scale`` is true.
-//' @param s_scale_proposal_window Proposal window for the concentration's
-//' Metropolis-Hastings update; only used if ``sample_s_scale`` is true.
 //' @param initial_mu,initial_cov,initial_m,initial_S Initial values of the
 //' class means (P x K), class covariances (P x P x K), batch shifts and batch
 //' scales (P x B); used only where the matching ``*_initialised`` flag is
 //' true. Binary columns keep sigma = 1 and S = 1 whatever is supplied.
 //' @param mu_initialised,cov_initialised,m_initialised,S_initialised Flags
 //' for which initial values were supplied.
-//' @param warm_start A named list of sampler state to resume from (see
-//' continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
-//' tau2_interaction and lambda_2. An empty list starts from the defaults.
+//' @param settings Named list of the settings shared by every model type,
+//' built by batchSemiSupervisedMixtureModel(): auto_tune, n_burn,
+//' include_interaction, gamma_proposal_window, a_gamma, b_gamma,
+//' weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale,
+//' gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters,
+//' gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate,
+//' pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window and
+//' warm_start. See ChainSettings in src/semisupervisedChain.h.
 //' @return A named list of MCMC samples and diagnostics.
 // [[Rcpp::export]]
 Rcpp::List sampleSemisupervisedMVNMixed(
@@ -92,27 +81,6 @@ Rcpp::List sampleSemisupervisedMVNMixed(
     double theta,
     double eta,
     bool sample_m_scale,
-    bool auto_tune,
-    arma::uword n_burn,
-    bool include_interaction,
-    double gamma_proposal_window,
-    double a_gamma,
-    double b_gamma,
-    arma::uword weight_prior_type,
-    arma::vec batch_coordinates,
-    double gp_tau2,
-    double gp_length_scale,
-    arma::uword gp_kernel_type,
-    double eta_proposal_window,
-    bool sample_gp_hyperparameters,
-    double gp_hyperparameter_proposal_window,
-    double pp_tau2_shape,
-    double pp_tau2_rate,
-    double pp_mu_prior_sd,
-    bool sample_s_scale,
-    double a_s,
-    double b_s,
-    double s_scale_proposal_window,
     arma::mat initial_mu,
     arma::cube initial_cov,
     arma::mat initial_m,
@@ -121,7 +89,7 @@ Rcpp::List sampleSemisupervisedMVNMixed(
     bool cov_initialised,
     bool m_initialised,
     bool S_initialised,
-    Rcpp::List warm_start
+    Rcpp::List settings
 );
 
 #endif /* SAMPLESEMISUPERVISEDMVNMIXED_H */

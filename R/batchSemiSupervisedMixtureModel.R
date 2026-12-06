@@ -412,8 +412,8 @@ batchSemiSupervisedMixtureModel <- function(X,
   batch_scale <- initial_parameters$batch_scale
   class_df <- initial_parameters$class_df
 
-  # Common auto-tuning / interaction / GP-correlated-weight arguments shared
-  # by every sampler type.
+  # Settings shared by every sampler type, passed to C++ as one named list
+  # (read by name in ChainSettings, src/semisupervisedChain.h).
   extra_args <- list(
     auto_tune = auto_tune,
     n_burn = n_burn,
@@ -467,7 +467,7 @@ batchSemiSupervisedMixtureModel <- function(X,
       TRUE, # batch_shift_passed,
       batch_scale_passed,
       sample_m_scale
-    ), extra_args))
+    ), list(settings = extra_args)))
   }
 
   if (type == "MVT") {
@@ -500,7 +500,7 @@ batchSemiSupervisedMixtureModel <- function(X,
       TRUE, # batch_shift_passed,
       batch_scale_passed,
       sample_m_scale
-    ), extra_args))
+    ), list(settings = extra_args)))
   }
 
   if (type == "MVN_LKJ") {
@@ -532,7 +532,7 @@ batchSemiSupervisedMixtureModel <- function(X,
       batch_scale_passed,
       sample_m_scale,
       eta
-    ), extra_args))
+    ), list(settings = extra_args)))
   }
 
   if (type == "MVN_MIXED") {
@@ -558,7 +558,7 @@ batchSemiSupervisedMixtureModel <- function(X,
       theta,
       eta,
       sample_m_scale
-    ), extra_args, list(
+    ), list(
       initial_mu = class_means,
       initial_cov = class_cov,
       initial_m = batch_shift,
@@ -566,7 +566,8 @@ batchSemiSupervisedMixtureModel <- function(X,
       mu_initialised = class_mean_passed,
       cov_initialised = class_covariance_passed,
       m_initialised = batch_shift_passed,
-      S_initialised = batch_scale_passed
+      S_initialised = batch_scale_passed,
+      settings = extra_args
     )))
   }
 

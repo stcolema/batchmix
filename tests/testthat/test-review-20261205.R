@@ -218,9 +218,9 @@ test_that("continueChain() resumes the tuned covariance window and the weight-pr
   expect_error(continueChain(fit, d$X, d$fixed, d$batch_vec, n_iter = 10), "captured")
   # Positional argument 8 is the cov window on the C++ scale.
   expect_equal(captured[[8]], fit$final_cov_proposal_window)
-  expect_equal(captured$warm_start$eta_logit, fit$eta_logit[, , 60])
-  expect_equal(captured$warm_start$pp_mu, fit$pp_mu[, 60])
-  expect_false(captured$auto_tune)
+  expect_equal(captured$settings$warm_start$eta_logit, fit$eta_logit[, , 60])
+  expect_equal(captured$settings$warm_start$pp_mu, fit$pp_mu[, 60])
+  expect_false(captured$settings$auto_tune)
 })
 
 test_that("plotPredictiveCheck() censors the replicates as the data were censored (M6)", {

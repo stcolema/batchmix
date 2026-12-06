@@ -558,8 +558,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // sampleSemisupervisedMVN
-Rcpp::List sampleSemisupervisedMVN(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, double mu_proposal_window, double cov_proposal_window, double m_proposal_window, double S_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, arma::mat initial_mu, arma::cube initial_cov, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool m_initialised, bool S_initialised, bool sample_m_scale, bool auto_tune, arma::uword n_burn, bool include_interaction, double gamma_proposal_window, double a_gamma, double b_gamma, arma::uword weight_prior_type, arma::vec batch_coordinates, double gp_tau2, double gp_length_scale, arma::uword gp_kernel_type, double eta_proposal_window, bool sample_gp_hyperparameters, double gp_hyperparameter_proposal_window, double pp_tau2_shape, double pp_tau2_rate, double pp_mu_prior_sd, bool sample_s_scale, double a_s, double b_s, double s_scale_proposal_window, Rcpp::List warm_start);
-RcppExport SEXP _batchmix_sampleSemisupervisedMVN(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP mu_proposal_windowSEXP, SEXP cov_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP sample_m_scaleSEXP, SEXP auto_tuneSEXP, SEXP n_burnSEXP, SEXP include_interactionSEXP, SEXP gamma_proposal_windowSEXP, SEXP a_gammaSEXP, SEXP b_gammaSEXP, SEXP weight_prior_typeSEXP, SEXP batch_coordinatesSEXP, SEXP gp_tau2SEXP, SEXP gp_length_scaleSEXP, SEXP gp_kernel_typeSEXP, SEXP eta_proposal_windowSEXP, SEXP sample_gp_hyperparametersSEXP, SEXP gp_hyperparameter_proposal_windowSEXP, SEXP pp_tau2_shapeSEXP, SEXP pp_tau2_rateSEXP, SEXP pp_mu_prior_sdSEXP, SEXP sample_s_scaleSEXP, SEXP a_sSEXP, SEXP b_sSEXP, SEXP s_scale_proposal_windowSEXP, SEXP warm_startSEXP) {
+Rcpp::List sampleSemisupervisedMVN(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, double mu_proposal_window, double cov_proposal_window, double m_proposal_window, double S_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, arma::mat initial_mu, arma::cube initial_cov, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool m_initialised, bool S_initialised, bool sample_m_scale, Rcpp::List settings);
+RcppExport SEXP _batchmix_sampleSemisupervisedMVN(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP mu_proposal_windowSEXP, SEXP cov_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP sample_m_scaleSEXP, SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -588,35 +588,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type m_initialised(m_initialisedSEXP);
     Rcpp::traits::input_parameter< bool >::type S_initialised(S_initialisedSEXP);
     Rcpp::traits::input_parameter< bool >::type sample_m_scale(sample_m_scaleSEXP);
-    Rcpp::traits::input_parameter< bool >::type auto_tune(auto_tuneSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type n_burn(n_burnSEXP);
-    Rcpp::traits::input_parameter< bool >::type include_interaction(include_interactionSEXP);
-    Rcpp::traits::input_parameter< double >::type gamma_proposal_window(gamma_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< double >::type a_gamma(a_gammaSEXP);
-    Rcpp::traits::input_parameter< double >::type b_gamma(b_gammaSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type weight_prior_type(weight_prior_typeSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type batch_coordinates(batch_coordinatesSEXP);
-    Rcpp::traits::input_parameter< double >::type gp_tau2(gp_tau2SEXP);
-    Rcpp::traits::input_parameter< double >::type gp_length_scale(gp_length_scaleSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type gp_kernel_type(gp_kernel_typeSEXP);
-    Rcpp::traits::input_parameter< double >::type eta_proposal_window(eta_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< bool >::type sample_gp_hyperparameters(sample_gp_hyperparametersSEXP);
-    Rcpp::traits::input_parameter< double >::type gp_hyperparameter_proposal_window(gp_hyperparameter_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_tau2_shape(pp_tau2_shapeSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_tau2_rate(pp_tau2_rateSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_mu_prior_sd(pp_mu_prior_sdSEXP);
-    Rcpp::traits::input_parameter< bool >::type sample_s_scale(sample_s_scaleSEXP);
-    Rcpp::traits::input_parameter< double >::type a_s(a_sSEXP);
-    Rcpp::traits::input_parameter< double >::type b_s(b_sSEXP);
-    Rcpp::traits::input_parameter< double >::type s_scale_proposal_window(s_scale_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< Rcpp::List >::type warm_start(warm_startSEXP);
-    rcpp_result_gen = Rcpp::wrap(sampleSemisupervisedMVN(X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start));
+    Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sampleSemisupervisedMVN(X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, settings));
     return rcpp_result_gen;
 END_RCPP
 }
 // sampleSemisupervisedMVNMixed
-Rcpp::List sampleSemisupervisedMVNMixed(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, arma::uvec column_type, arma::umat censor_code, double mu_proposal_window, double r_proposal_window, double sigma_proposal_window, double m_proposal_window, double S_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, double eta, bool sample_m_scale, bool auto_tune, arma::uword n_burn, bool include_interaction, double gamma_proposal_window, double a_gamma, double b_gamma, arma::uword weight_prior_type, arma::vec batch_coordinates, double gp_tau2, double gp_length_scale, arma::uword gp_kernel_type, double eta_proposal_window, bool sample_gp_hyperparameters, double gp_hyperparameter_proposal_window, double pp_tau2_shape, double pp_tau2_rate, double pp_mu_prior_sd, bool sample_s_scale, double a_s, double b_s, double s_scale_proposal_window, arma::mat initial_mu, arma::cube initial_cov, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool m_initialised, bool S_initialised, Rcpp::List warm_start);
-RcppExport SEXP _batchmix_sampleSemisupervisedMVNMixed(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP column_typeSEXP, SEXP censor_codeSEXP, SEXP mu_proposal_windowSEXP, SEXP r_proposal_windowSEXP, SEXP sigma_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP etaSEXP, SEXP sample_m_scaleSEXP, SEXP auto_tuneSEXP, SEXP n_burnSEXP, SEXP include_interactionSEXP, SEXP gamma_proposal_windowSEXP, SEXP a_gammaSEXP, SEXP b_gammaSEXP, SEXP weight_prior_typeSEXP, SEXP batch_coordinatesSEXP, SEXP gp_tau2SEXP, SEXP gp_length_scaleSEXP, SEXP gp_kernel_typeSEXP, SEXP eta_proposal_windowSEXP, SEXP sample_gp_hyperparametersSEXP, SEXP gp_hyperparameter_proposal_windowSEXP, SEXP pp_tau2_shapeSEXP, SEXP pp_tau2_rateSEXP, SEXP pp_mu_prior_sdSEXP, SEXP sample_s_scaleSEXP, SEXP a_sSEXP, SEXP b_sSEXP, SEXP s_scale_proposal_windowSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP warm_startSEXP) {
+Rcpp::List sampleSemisupervisedMVNMixed(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, arma::uvec column_type, arma::umat censor_code, double mu_proposal_window, double r_proposal_window, double sigma_proposal_window, double m_proposal_window, double S_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, double eta, bool sample_m_scale, arma::mat initial_mu, arma::cube initial_cov, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool m_initialised, bool S_initialised, Rcpp::List settings);
+RcppExport SEXP _batchmix_sampleSemisupervisedMVNMixed(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP column_typeSEXP, SEXP censor_codeSEXP, SEXP mu_proposal_windowSEXP, SEXP r_proposal_windowSEXP, SEXP sigma_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP etaSEXP, SEXP sample_m_scaleSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -641,27 +620,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type theta(thetaSEXP);
     Rcpp::traits::input_parameter< double >::type eta(etaSEXP);
     Rcpp::traits::input_parameter< bool >::type sample_m_scale(sample_m_scaleSEXP);
-    Rcpp::traits::input_parameter< bool >::type auto_tune(auto_tuneSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type n_burn(n_burnSEXP);
-    Rcpp::traits::input_parameter< bool >::type include_interaction(include_interactionSEXP);
-    Rcpp::traits::input_parameter< double >::type gamma_proposal_window(gamma_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< double >::type a_gamma(a_gammaSEXP);
-    Rcpp::traits::input_parameter< double >::type b_gamma(b_gammaSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type weight_prior_type(weight_prior_typeSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type batch_coordinates(batch_coordinatesSEXP);
-    Rcpp::traits::input_parameter< double >::type gp_tau2(gp_tau2SEXP);
-    Rcpp::traits::input_parameter< double >::type gp_length_scale(gp_length_scaleSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type gp_kernel_type(gp_kernel_typeSEXP);
-    Rcpp::traits::input_parameter< double >::type eta_proposal_window(eta_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< bool >::type sample_gp_hyperparameters(sample_gp_hyperparametersSEXP);
-    Rcpp::traits::input_parameter< double >::type gp_hyperparameter_proposal_window(gp_hyperparameter_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_tau2_shape(pp_tau2_shapeSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_tau2_rate(pp_tau2_rateSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_mu_prior_sd(pp_mu_prior_sdSEXP);
-    Rcpp::traits::input_parameter< bool >::type sample_s_scale(sample_s_scaleSEXP);
-    Rcpp::traits::input_parameter< double >::type a_s(a_sSEXP);
-    Rcpp::traits::input_parameter< double >::type b_s(b_sSEXP);
-    Rcpp::traits::input_parameter< double >::type s_scale_proposal_window(s_scale_proposal_windowSEXP);
     Rcpp::traits::input_parameter< arma::mat >::type initial_mu(initial_muSEXP);
     Rcpp::traits::input_parameter< arma::cube >::type initial_cov(initial_covSEXP);
     Rcpp::traits::input_parameter< arma::mat >::type initial_m(initial_mSEXP);
@@ -670,14 +628,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type cov_initialised(cov_initialisedSEXP);
     Rcpp::traits::input_parameter< bool >::type m_initialised(m_initialisedSEXP);
     Rcpp::traits::input_parameter< bool >::type S_initialised(S_initialisedSEXP);
-    Rcpp::traits::input_parameter< Rcpp::List >::type warm_start(warm_startSEXP);
-    rcpp_result_gen = Rcpp::wrap(sampleSemisupervisedMVNMixed(X, K, B, labels, batch_vec, fixed, column_type, censor_code, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, eta, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, warm_start));
+    Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sampleSemisupervisedMVNMixed(X, K, B, labels, batch_vec, fixed, column_type, censor_code, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, eta, sample_m_scale, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, settings));
     return rcpp_result_gen;
 END_RCPP
 }
 // sampleSemisupervisedMVNSeparationStrategy
-Rcpp::List sampleSemisupervisedMVNSeparationStrategy(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, double mu_proposal_window, double r_proposal_window, double sigma_proposal_window, double m_proposal_window, double S_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, arma::mat initial_mu, arma::cube initial_cov, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool m_initialised, bool S_initialised, bool sample_m_scale, double eta, bool auto_tune, arma::uword n_burn, bool include_interaction, double gamma_proposal_window, double a_gamma, double b_gamma, arma::uword weight_prior_type, arma::vec batch_coordinates, double gp_tau2, double gp_length_scale, arma::uword gp_kernel_type, double eta_proposal_window, bool sample_gp_hyperparameters, double gp_hyperparameter_proposal_window, double pp_tau2_shape, double pp_tau2_rate, double pp_mu_prior_sd, bool sample_s_scale, double a_s, double b_s, double s_scale_proposal_window, Rcpp::List warm_start);
-RcppExport SEXP _batchmix_sampleSemisupervisedMVNSeparationStrategy(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP mu_proposal_windowSEXP, SEXP r_proposal_windowSEXP, SEXP sigma_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP sample_m_scaleSEXP, SEXP etaSEXP, SEXP auto_tuneSEXP, SEXP n_burnSEXP, SEXP include_interactionSEXP, SEXP gamma_proposal_windowSEXP, SEXP a_gammaSEXP, SEXP b_gammaSEXP, SEXP weight_prior_typeSEXP, SEXP batch_coordinatesSEXP, SEXP gp_tau2SEXP, SEXP gp_length_scaleSEXP, SEXP gp_kernel_typeSEXP, SEXP eta_proposal_windowSEXP, SEXP sample_gp_hyperparametersSEXP, SEXP gp_hyperparameter_proposal_windowSEXP, SEXP pp_tau2_shapeSEXP, SEXP pp_tau2_rateSEXP, SEXP pp_mu_prior_sdSEXP, SEXP sample_s_scaleSEXP, SEXP a_sSEXP, SEXP b_sSEXP, SEXP s_scale_proposal_windowSEXP, SEXP warm_startSEXP) {
+Rcpp::List sampleSemisupervisedMVNSeparationStrategy(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, double mu_proposal_window, double r_proposal_window, double sigma_proposal_window, double m_proposal_window, double S_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, arma::mat initial_mu, arma::cube initial_cov, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool m_initialised, bool S_initialised, bool sample_m_scale, double eta, Rcpp::List settings);
+RcppExport SEXP _batchmix_sampleSemisupervisedMVNSeparationStrategy(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP mu_proposal_windowSEXP, SEXP r_proposal_windowSEXP, SEXP sigma_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP sample_m_scaleSEXP, SEXP etaSEXP, SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -708,35 +666,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type S_initialised(S_initialisedSEXP);
     Rcpp::traits::input_parameter< bool >::type sample_m_scale(sample_m_scaleSEXP);
     Rcpp::traits::input_parameter< double >::type eta(etaSEXP);
-    Rcpp::traits::input_parameter< bool >::type auto_tune(auto_tuneSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type n_burn(n_burnSEXP);
-    Rcpp::traits::input_parameter< bool >::type include_interaction(include_interactionSEXP);
-    Rcpp::traits::input_parameter< double >::type gamma_proposal_window(gamma_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< double >::type a_gamma(a_gammaSEXP);
-    Rcpp::traits::input_parameter< double >::type b_gamma(b_gammaSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type weight_prior_type(weight_prior_typeSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type batch_coordinates(batch_coordinatesSEXP);
-    Rcpp::traits::input_parameter< double >::type gp_tau2(gp_tau2SEXP);
-    Rcpp::traits::input_parameter< double >::type gp_length_scale(gp_length_scaleSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type gp_kernel_type(gp_kernel_typeSEXP);
-    Rcpp::traits::input_parameter< double >::type eta_proposal_window(eta_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< bool >::type sample_gp_hyperparameters(sample_gp_hyperparametersSEXP);
-    Rcpp::traits::input_parameter< double >::type gp_hyperparameter_proposal_window(gp_hyperparameter_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_tau2_shape(pp_tau2_shapeSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_tau2_rate(pp_tau2_rateSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_mu_prior_sd(pp_mu_prior_sdSEXP);
-    Rcpp::traits::input_parameter< bool >::type sample_s_scale(sample_s_scaleSEXP);
-    Rcpp::traits::input_parameter< double >::type a_s(a_sSEXP);
-    Rcpp::traits::input_parameter< double >::type b_s(b_sSEXP);
-    Rcpp::traits::input_parameter< double >::type s_scale_proposal_window(s_scale_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< Rcpp::List >::type warm_start(warm_startSEXP);
-    rcpp_result_gen = Rcpp::wrap(sampleSemisupervisedMVNSeparationStrategy(X, K, B, labels, batch_vec, fixed, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, eta, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start));
+    Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sampleSemisupervisedMVNSeparationStrategy(X, K, B, labels, batch_vec, fixed, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, eta, settings));
     return rcpp_result_gen;
 END_RCPP
 }
 // sampleSemisupervisedMVT
-Rcpp::List sampleSemisupervisedMVT(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, double mu_proposal_window, double cov_proposal_window, double m_proposal_window, double S_proposal_window, double t_df_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, arma::mat initial_mu, arma::cube initial_cov, arma::vec initial_df, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool df_initialised, bool m_initialised, bool S_initialised, bool sample_m_scale, bool auto_tune, arma::uword n_burn, bool include_interaction, double gamma_proposal_window, double a_gamma, double b_gamma, arma::uword weight_prior_type, arma::vec batch_coordinates, double gp_tau2, double gp_length_scale, arma::uword gp_kernel_type, double eta_proposal_window, bool sample_gp_hyperparameters, double gp_hyperparameter_proposal_window, double pp_tau2_shape, double pp_tau2_rate, double pp_mu_prior_sd, bool sample_s_scale, double a_s, double b_s, double s_scale_proposal_window, Rcpp::List warm_start);
-RcppExport SEXP _batchmix_sampleSemisupervisedMVT(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP mu_proposal_windowSEXP, SEXP cov_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP t_df_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_dfSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP df_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP sample_m_scaleSEXP, SEXP auto_tuneSEXP, SEXP n_burnSEXP, SEXP include_interactionSEXP, SEXP gamma_proposal_windowSEXP, SEXP a_gammaSEXP, SEXP b_gammaSEXP, SEXP weight_prior_typeSEXP, SEXP batch_coordinatesSEXP, SEXP gp_tau2SEXP, SEXP gp_length_scaleSEXP, SEXP gp_kernel_typeSEXP, SEXP eta_proposal_windowSEXP, SEXP sample_gp_hyperparametersSEXP, SEXP gp_hyperparameter_proposal_windowSEXP, SEXP pp_tau2_shapeSEXP, SEXP pp_tau2_rateSEXP, SEXP pp_mu_prior_sdSEXP, SEXP sample_s_scaleSEXP, SEXP a_sSEXP, SEXP b_sSEXP, SEXP s_scale_proposal_windowSEXP, SEXP warm_startSEXP) {
+Rcpp::List sampleSemisupervisedMVT(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, double mu_proposal_window, double cov_proposal_window, double m_proposal_window, double S_proposal_window, double t_df_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, arma::mat initial_mu, arma::cube initial_cov, arma::vec initial_df, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool df_initialised, bool m_initialised, bool S_initialised, bool sample_m_scale, Rcpp::List settings);
+RcppExport SEXP _batchmix_sampleSemisupervisedMVT(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP mu_proposal_windowSEXP, SEXP cov_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP t_df_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_dfSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP df_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP sample_m_scaleSEXP, SEXP settingsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -768,29 +705,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type m_initialised(m_initialisedSEXP);
     Rcpp::traits::input_parameter< bool >::type S_initialised(S_initialisedSEXP);
     Rcpp::traits::input_parameter< bool >::type sample_m_scale(sample_m_scaleSEXP);
-    Rcpp::traits::input_parameter< bool >::type auto_tune(auto_tuneSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type n_burn(n_burnSEXP);
-    Rcpp::traits::input_parameter< bool >::type include_interaction(include_interactionSEXP);
-    Rcpp::traits::input_parameter< double >::type gamma_proposal_window(gamma_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< double >::type a_gamma(a_gammaSEXP);
-    Rcpp::traits::input_parameter< double >::type b_gamma(b_gammaSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type weight_prior_type(weight_prior_typeSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type batch_coordinates(batch_coordinatesSEXP);
-    Rcpp::traits::input_parameter< double >::type gp_tau2(gp_tau2SEXP);
-    Rcpp::traits::input_parameter< double >::type gp_length_scale(gp_length_scaleSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type gp_kernel_type(gp_kernel_typeSEXP);
-    Rcpp::traits::input_parameter< double >::type eta_proposal_window(eta_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< bool >::type sample_gp_hyperparameters(sample_gp_hyperparametersSEXP);
-    Rcpp::traits::input_parameter< double >::type gp_hyperparameter_proposal_window(gp_hyperparameter_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_tau2_shape(pp_tau2_shapeSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_tau2_rate(pp_tau2_rateSEXP);
-    Rcpp::traits::input_parameter< double >::type pp_mu_prior_sd(pp_mu_prior_sdSEXP);
-    Rcpp::traits::input_parameter< bool >::type sample_s_scale(sample_s_scaleSEXP);
-    Rcpp::traits::input_parameter< double >::type a_s(a_sSEXP);
-    Rcpp::traits::input_parameter< double >::type b_s(b_sSEXP);
-    Rcpp::traits::input_parameter< double >::type s_scale_proposal_window(s_scale_proposal_windowSEXP);
-    Rcpp::traits::input_parameter< Rcpp::List >::type warm_start(warm_startSEXP);
-    rcpp_result_gen = Rcpp::wrap(sampleSemisupervisedMVT(X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, t_df_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_df, initial_m, initial_S, mu_initialised, cov_initialised, df_initialised, m_initialised, S_initialised, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start));
+    Rcpp::traits::input_parameter< Rcpp::List >::type settings(settingsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sampleSemisupervisedMVT(X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, t_df_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_df, initial_m, initial_S, mu_initialised, cov_initialised, df_initialised, m_initialised, S_initialised, sample_m_scale, settings));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -824,10 +740,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_batchmix_gpWeightChain", (DL_FUNC) &_batchmix_gpWeightChain, 11},
     {"_batchmix_priorOnlyChain", (DL_FUNC) &_batchmix_priorOnlyChain, 20},
     {"_batchmix_priorOnlyInteractionChain", (DL_FUNC) &_batchmix_priorOnlyInteractionChain, 8},
-    {"_batchmix_sampleSemisupervisedMVN", (DL_FUNC) &_batchmix_sampleSemisupervisedMVN, 47},
-    {"_batchmix_sampleSemisupervisedMVNMixed", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNMixed, 51},
-    {"_batchmix_sampleSemisupervisedMVNSeparationStrategy", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNSeparationStrategy, 49},
-    {"_batchmix_sampleSemisupervisedMVT", (DL_FUNC) &_batchmix_sampleSemisupervisedMVT, 50},
+    {"_batchmix_sampleSemisupervisedMVN", (DL_FUNC) &_batchmix_sampleSemisupervisedMVN, 26},
+    {"_batchmix_sampleSemisupervisedMVNMixed", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNMixed, 30},
+    {"_batchmix_sampleSemisupervisedMVNSeparationStrategy", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNSeparationStrategy, 28},
+    {"_batchmix_sampleSemisupervisedMVT", (DL_FUNC) &_batchmix_sampleSemisupervisedMVT, 29},
     {"run_testthat_tests", (DL_FUNC) &run_testthat_tests, 1},
     {NULL, NULL, 0}
 };

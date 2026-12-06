@@ -667,78 +667,17 @@ priorOnlyInteractionChain <- function(type, P, K, B, n_iter, gamma_pw, a_gamma, 
 #' distribution.
 #' @param sample_m_scale Bool indicating if the hyperparameter on the batch
 #' shift effect is sampled or given as fixed.
-#' @param auto_tune Bool; if true, every proposal window is adapted during
-#' the first ``n_burn`` iterations via Robbins-Monro diminishing adaptation
-#' (see ``robbinsMonroUpdate()``) instead of staying fixed at the value
-#' passed in.
-#' @param n_burn Number of iterations treated as burn-in for proposal-window
-#' adaptation; ignored if ``auto_tune`` is false. Adaptation is frozen after
-#' this many iterations so the post-burn-in chain retains the correct
-#' stationary distribution.
-#' @param include_interaction Bool; if true, add a batch x cluster
-#' interaction term to the mean, gamma_kb ~ N(0, tau2_interaction), with
-#' tau2_interaction ~ InvGamma(a_gamma, b_gamma) (partial pooling).
-#' @param gamma_proposal_window Proposal window (Gaussian RW SD) for the
-#' interaction term; ignored if ``include_interaction`` is false.
-#' @param a_gamma,b_gamma Shape/rate of the InvGamma hyperprior on the
-#' interaction shrinkage variance; ignored if ``include_interaction`` is
-#' false.
-#' @param weight_prior_type Integer; 0 = "global" (the default) - a single
-#' mixture weight vector shared by every batch, exactly the original
-#' behaviour. 1 = "partial pooling" - each batch gets its own weight
-#' vector (the softmax of K exchangeable logits, with no reference class),
-#' the logits drawn exchangeably around a shared, estimated population
-#' mean (constrained to sum to zero) and class variances (no
-#' assumed order, distance or covariance structure between batches - see
-#' ``pp_tau2_shape``/``pp_tau2_rate``/``pp_mu_prior_sd``). 2 = "gp" - as
-#' partial pooling, but each class's logits are instead linked by a
-#' Gaussian process over ``batch_coordinates``, for batches with a genuine
-#' known ordering in time or space.
-#' @param batch_coordinates A B-vector of 1-D coordinates for the batches
-#' (e.g. time order); if of length 0, defaults to 0, 1, ..., B - 1. Only
-#' used if ``weight_prior_type`` is 2.
-#' @param gp_tau2,gp_length_scale GP marginal variance and length scale for
-#' the batch-weight kernel; only used if ``weight_prior_type`` is 2.
-#' ``gp_length_scale`` is unused by the non-stationary kernels.
-#' @param gp_kernel_type Integer; 0 = stationary Matern-3/2 (legacy), 1 =
-#' Wiener process (random walk) with diffuse level, 2 = integrated Wiener
-#' process (second-order random walk) with diffuse level and slope - both
-#' non-stationary; ``batch_coordinates`` must then be non-negative (the R
-#' layer rescales them to [0, 1]). Only used if ``weight_prior_type`` is 2.
-#' @param eta_proposal_window Proposal window for the logit
-#' Metropolis-Hastings update; used if ``weight_prior_type`` is 1 or 2.
-#' @param sample_gp_hyperparameters Bool; if true, ``gp_tau2`` and
-#' ``gp_length_scale`` are themselves updated by Metropolis-Hastings rather
-#' than held fixed; only used if ``weight_prior_type`` is 2.
-#' @param gp_hyperparameter_proposal_window Proposal window for the GP
-#' hyperparameter update; only used if ``weight_prior_type`` is 2 and
-#' ``sample_gp_hyperparameters`` is true.
-#' @param pp_tau2_shape,pp_tau2_rate Shape/rate of the InvGamma hyperprior
-#' on each class's population variance tau2_k; only used if
-#' ``weight_prior_type`` is 1.
-#' @param pp_mu_prior_sd Prior standard deviation of each class's
-#' population logit mu_k before the sum-to-zero constraint (prior mu_k ~
-#' N(0, pp_mu_prior_sd^2));
-#' only used if ``weight_prior_type`` is 1.
-#' @param sample_s_scale Bool; if true, the batch-scale prior's
-#' concentration (rho) is estimated by Metropolis-Hastings rather than
-#' held fixed at ``rho`` - partial pooling for the batch SCALE, the
-#' analogue of ``sample_m_scale`` for the batch shift. The prior MEAN of
-#' the batch scale is always held fixed (at what ``rho``/``theta`` imply);
-#' only how tightly batches concentrate around it is estimated - see
-#' ``mvnSampler::sScaleConcentrationMetropolis()`` for why the mean itself
-#' cannot also be freed (a non-identifiability with the cluster
-#' covariance's own scale, exactly as for the batch shift/cluster mean).
-#' @param a_s,b_s Shape/rate of the Gamma hyperprior on (rho - 2); only
-#' used if ``sample_s_scale`` is true.
-#' @param s_scale_proposal_window Proposal window for the concentration's
-#' Metropolis-Hastings update; only used if ``sample_s_scale`` is true.
-#' @param warm_start A named list of sampler state to resume from (see
-#' continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
-#' tau2_interaction and lambda_2. An empty list starts from the defaults.
+#' @param settings Named list of the settings shared by every model type,
+#' built by batchSemiSupervisedMixtureModel(): auto_tune, n_burn,
+#' include_interaction, gamma_proposal_window, a_gamma, b_gamma,
+#' weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale,
+#' gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters,
+#' gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate,
+#' pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window and
+#' warm_start. See ChainSettings in src/semisupervisedChain.h.
 #' @return Named list of the different quantities drawn by the sampler.
-sampleSemisupervisedMVN <- function(X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start) {
-    .Call('_batchmix_sampleSemisupervisedMVN', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start)
+sampleSemisupervisedMVN <- function(X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, settings) {
+    .Call('_batchmix_sampleSemisupervisedMVN', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, settings)
 }
 
 #' @title Sample semi-supervised mixed continuous/binary/missing/censored
@@ -772,34 +711,23 @@ sampleSemisupervisedMVN <- function(X, K, B, labels, batch_vec, fixed, mu_propos
 #' priors.
 #' @param eta LKJ concentration parameter.
 #' @param sample_m_scale Should the batch shift hyperparameter be sampled?
-#' @param auto_tune,n_burn,include_interaction,gamma_proposal_window,a_gamma,b_gamma,weight_prior_type,batch_coordinates,gp_tau2,gp_length_scale,eta_proposal_window,sample_gp_hyperparameters,gp_hyperparameter_proposal_window,pp_tau2_shape,pp_tau2_rate,pp_mu_prior_sd
-#' Auto-tuning, interaction-term and GP-correlated-weight options; see
-#' sampleSemisupervisedMVN() for the full description of each.
-#' @param gp_kernel_type Integer; 0 = stationary Matern-3/2 (legacy), 1 =
-#' Wiener process (random walk) with diffuse level, 2 = integrated Wiener
-#' process (second-order random walk) with diffuse level and slope - both
-#' non-stationary; ``batch_coordinates`` must then be non-negative (the R
-#' layer rescales them to [0, 1]). Only used if ``weight_prior_type`` is 2.
-#' @param sample_s_scale Bool; if true, the batch-scale prior's
-#' concentration (rho) is estimated by Metropolis-Hastings rather than
-#' held fixed at ``rho``; the prior mean of the batch scale stays fixed. See
-#' ``sampleSemisupervisedMVN()``.
-#' @param a_s,b_s Shape/rate of the Gamma hyperprior on (rho - 2); only
-#' used if ``sample_s_scale`` is true.
-#' @param s_scale_proposal_window Proposal window for the concentration's
-#' Metropolis-Hastings update; only used if ``sample_s_scale`` is true.
 #' @param initial_mu,initial_cov,initial_m,initial_S Initial values of the
 #' class means (P x K), class covariances (P x P x K), batch shifts and batch
 #' scales (P x B); used only where the matching ``*_initialised`` flag is
 #' true. Binary columns keep sigma = 1 and S = 1 whatever is supplied.
 #' @param mu_initialised,cov_initialised,m_initialised,S_initialised Flags
 #' for which initial values were supplied.
-#' @param warm_start A named list of sampler state to resume from (see
-#' continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
-#' tau2_interaction and lambda_2. An empty list starts from the defaults.
+#' @param settings Named list of the settings shared by every model type,
+#' built by batchSemiSupervisedMixtureModel(): auto_tune, n_burn,
+#' include_interaction, gamma_proposal_window, a_gamma, b_gamma,
+#' weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale,
+#' gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters,
+#' gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate,
+#' pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window and
+#' warm_start. See ChainSettings in src/semisupervisedChain.h.
 #' @return A named list of MCMC samples and diagnostics.
-sampleSemisupervisedMVNMixed <- function(X, K, B, labels, batch_vec, fixed, column_type, censor_code, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, eta, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, warm_start) {
-    .Call('_batchmix_sampleSemisupervisedMVNMixed', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, fixed, column_type, censor_code, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, eta, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, warm_start)
+sampleSemisupervisedMVNMixed <- function(X, K, B, labels, batch_vec, fixed, column_type, censor_code, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, eta, sample_m_scale, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, settings) {
+    .Call('_batchmix_sampleSemisupervisedMVNMixed', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, fixed, column_type, censor_code, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, eta, sample_m_scale, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, settings)
 }
 
 #' @title Sample semi-supervised LKJ/separation-strategy MVN mixture model
@@ -827,28 +755,17 @@ sampleSemisupervisedMVNMixed <- function(X, K, B, labels, batch_vec, fixed, colu
 #' sampled or fixed.
 #' @param eta LKJ concentration parameter; eta = 1 is uniform over
 #' correlation matrices.
-#' @param auto_tune,n_burn,include_interaction,gamma_proposal_window,a_gamma,b_gamma,weight_prior_type,batch_coordinates,gp_tau2,gp_length_scale,eta_proposal_window,sample_gp_hyperparameters,gp_hyperparameter_proposal_window,pp_tau2_shape,pp_tau2_rate,pp_mu_prior_sd
-#' Auto-tuning, interaction-term and GP-correlated-weight options; see
-#' sampleSemisupervisedMVN() for the full description of each.
-#' @param gp_kernel_type Integer; 0 = stationary Matern-3/2 (legacy), 1 =
-#' Wiener process (random walk) with diffuse level, 2 = integrated Wiener
-#' process (second-order random walk) with diffuse level and slope - both
-#' non-stationary; ``batch_coordinates`` must then be non-negative (the R
-#' layer rescales them to [0, 1]). Only used if ``weight_prior_type`` is 2.
-#' @param sample_s_scale Bool; if true, the batch-scale prior's
-#' concentration (rho) is estimated by Metropolis-Hastings rather than
-#' held fixed at ``rho``; the prior mean of the batch scale stays fixed. See
-#' ``sampleSemisupervisedMVN()``.
-#' @param a_s,b_s Shape/rate of the Gamma hyperprior on (rho - 2); only
-#' used if ``sample_s_scale`` is true.
-#' @param s_scale_proposal_window Proposal window for the concentration's
-#' Metropolis-Hastings update; only used if ``sample_s_scale`` is true.
-#' @param warm_start A named list of sampler state to resume from (see
-#' continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
-#' tau2_interaction and lambda_2. An empty list starts from the defaults.
+#' @param settings Named list of the settings shared by every model type,
+#' built by batchSemiSupervisedMixtureModel(): auto_tune, n_burn,
+#' include_interaction, gamma_proposal_window, a_gamma, b_gamma,
+#' weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale,
+#' gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters,
+#' gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate,
+#' pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window and
+#' warm_start. See ChainSettings in src/semisupervisedChain.h.
 #' @return Named list of the different quantities drawn by the sampler.
-sampleSemisupervisedMVNSeparationStrategy <- function(X, K, B, labels, batch_vec, fixed, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, eta, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start) {
-    .Call('_batchmix_sampleSemisupervisedMVNSeparationStrategy', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, fixed, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, eta, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start)
+sampleSemisupervisedMVNSeparationStrategy <- function(X, K, B, labels, batch_vec, fixed, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, eta, settings) {
+    .Call('_batchmix_sampleSemisupervisedMVNSeparationStrategy', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, fixed, mu_proposal_window, r_proposal_window, sigma_proposal_window, m_proposal_window, S_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_m, initial_S, mu_initialised, cov_initialised, m_initialised, S_initialised, sample_m_scale, eta, settings)
 }
 
 #' @title Sample semi-supervised MVT Mixture model
@@ -896,72 +813,16 @@ sampleSemisupervisedMVNSeparationStrategy <- function(X, K, B, labels, batch_vec
 #' distribution.
 #' @param sample_m_scale Bool indicating if the hyperparameter on the batch
 #' shift effect is sampled or given as fixed.
-#' @param auto_tune Bool; if true, every proposal window is adapted during
-#' the first ``n_burn`` iterations via Robbins-Monro diminishing adaptation
-#' (see ``robbinsMonroUpdate()``) instead of staying fixed at the value
-#' passed in.
-#' @param n_burn Number of iterations treated as burn-in for proposal-window
-#' adaptation; ignored if ``auto_tune`` is false. Adaptation is frozen after
-#' this many iterations so the post-burn-in chain retains the correct
-#' stationary distribution.
-#' @param include_interaction Bool; if true, add a batch x cluster
-#' interaction term to the mean, gamma_kb ~ N(0, tau2_interaction), with
-#' tau2_interaction ~ InvGamma(a_gamma, b_gamma) (partial pooling).
-#' @param gamma_proposal_window Proposal window (Gaussian RW SD) for the
-#' interaction term; ignored if ``include_interaction`` is false.
-#' @param a_gamma,b_gamma Shape/rate of the InvGamma hyperprior on the
-#' interaction shrinkage variance; ignored if ``include_interaction`` is
-#' false.
-#' @param weight_prior_type Integer; 0 = "global" (the default) - a single
-#' mixture weight vector shared by every batch, exactly the original
-#' behaviour. 1 = "partial pooling" - each batch gets its own weight
-#' vector (the softmax of K exchangeable logits, with no reference class),
-#' the logits drawn exchangeably around a shared, estimated population
-#' mean (constrained to sum to zero) and class variances (no
-#' assumed order, distance or covariance structure between batches - see
-#' ``pp_tau2_shape``/``pp_tau2_rate``/``pp_mu_prior_sd``). 2 = "gp" - as
-#' partial pooling, but each class's logits are instead linked by a
-#' Gaussian process over ``batch_coordinates``, for batches with a genuine
-#' known ordering in time or space.
-#' @param batch_coordinates A B-vector of 1-D coordinates for the batches
-#' (e.g. time order); if of length 0, defaults to 0, 1, ..., B - 1. Only
-#' used if ``weight_prior_type`` is 2.
-#' @param gp_tau2,gp_length_scale GP marginal variance and length scale for
-#' the batch-weight kernel; only used if ``weight_prior_type`` is 2.
-#' ``gp_length_scale`` is unused by the non-stationary kernels.
-#' @param gp_kernel_type Integer; 0 = stationary Matern-3/2 (legacy), 1 =
-#' Wiener process (random walk) with diffuse level, 2 = integrated Wiener
-#' process (second-order random walk) with diffuse level and slope - both
-#' non-stationary; ``batch_coordinates`` must then be non-negative (the R
-#' layer rescales them to [0, 1]). Only used if ``weight_prior_type`` is 2.
-#' @param eta_proposal_window Proposal window for the logit
-#' Metropolis-Hastings update; used if ``weight_prior_type`` is 1 or 2.
-#' @param sample_gp_hyperparameters Bool; if true, ``gp_tau2`` and
-#' ``gp_length_scale`` are themselves updated by Metropolis-Hastings rather
-#' than held fixed; only used if ``weight_prior_type`` is 2.
-#' @param gp_hyperparameter_proposal_window Proposal window for the GP
-#' hyperparameter update; only used if ``weight_prior_type`` is 2 and
-#' ``sample_gp_hyperparameters`` is true.
-#' @param pp_tau2_shape,pp_tau2_rate Shape/rate of the InvGamma hyperprior
-#' on each class's population variance tau2_k; only used if
-#' ``weight_prior_type`` is 1.
-#' @param pp_mu_prior_sd Prior standard deviation of each class's
-#' population logit mu_k before the sum-to-zero constraint (prior mu_k ~
-#' N(0, pp_mu_prior_sd^2));
-#' only used if ``weight_prior_type`` is 1.
-#' @param sample_s_scale Bool; if true, the batch-scale prior's
-#' concentration (rho) is estimated by Metropolis-Hastings rather than
-#' held fixed at ``rho``; the prior mean of the batch scale stays fixed. See
-#' ``sampleSemisupervisedMVN()``.
-#' @param a_s,b_s Shape/rate of the Gamma hyperprior on (rho - 2); only
-#' used if ``sample_s_scale`` is true.
-#' @param s_scale_proposal_window Proposal window for the concentration's
-#' Metropolis-Hastings update; only used if ``sample_s_scale`` is true.
-#' @param warm_start A named list of sampler state to resume from (see
-#' continueChain()): eta_logit, pp_mu, pp_tau2, gp_beta, gamma,
-#' tau2_interaction and lambda_2. An empty list starts from the defaults.
+#' @param settings Named list of the settings shared by every model type,
+#' built by batchSemiSupervisedMixtureModel(): auto_tune, n_burn,
+#' include_interaction, gamma_proposal_window, a_gamma, b_gamma,
+#' weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale,
+#' gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters,
+#' gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate,
+#' pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window and
+#' warm_start. See ChainSettings in src/semisupervisedChain.h.
 #' @return Named list of the different quantities drawn by the sampler.
-sampleSemisupervisedMVT <- function(X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, t_df_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_df, initial_m, initial_S, mu_initialised, cov_initialised, df_initialised, m_initialised, S_initialised, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start) {
-    .Call('_batchmix_sampleSemisupervisedMVT', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, t_df_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_df, initial_m, initial_S, mu_initialised, cov_initialised, df_initialised, m_initialised, S_initialised, sample_m_scale, auto_tune, n_burn, include_interaction, gamma_proposal_window, a_gamma, b_gamma, weight_prior_type, batch_coordinates, gp_tau2, gp_length_scale, gp_kernel_type, eta_proposal_window, sample_gp_hyperparameters, gp_hyperparameter_proposal_window, pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd, sample_s_scale, a_s, b_s, s_scale_proposal_window, warm_start)
+sampleSemisupervisedMVT <- function(X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, t_df_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_df, initial_m, initial_S, mu_initialised, cov_initialised, df_initialised, m_initialised, S_initialised, sample_m_scale, settings) {
+    .Call('_batchmix_sampleSemisupervisedMVT', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, fixed, mu_proposal_window, cov_proposal_window, m_proposal_window, S_proposal_window, t_df_proposal_window, n_iter, thin, concentration, m_scale, rho, theta, initial_mu, initial_cov, initial_df, initial_m, initial_S, mu_initialised, cov_initialised, df_initialised, m_initialised, S_initialised, sample_m_scale, settings)
 }
 

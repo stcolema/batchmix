@@ -139,6 +139,15 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   session: it drew random numbers without loading R's RNG state, which is all zeros
   until first use, so `randn()` never left its rejection loop. Earlier test files had
   always seeded the RNG first. The test now loads the state with `Rcpp::RNGScope`.
+* The four MCMC drivers (`sampleSemisupervisedMVN()`, `...MVT()`, `...MVNSeparationStrategy()`
+  and `...MVNMixed()`) run one templated chain (`src/semisupervisedChain.h`); each keeps
+  only its own sampler, the covariance proposal windows it adapts and the draws only it
+  records. The settings common to all four reach C++ as one named list, read by name,
+  rather than as 22 positional arguments repeated in each signature. Draws are
+  bit-identical. The elements of the returned fit are now in the same order for every
+  model type, so `names(fit)` lists them in a different order than before; nothing in the
+  package indexes the fit by position. The golden tests compare fits element by element,
+  by name.
 * New golden fixtures (`tests/testthat/test-golden-extended.R`) pin, for every model
   type, GP and global weights, sampled GP hyperparameters, the interaction term, fixed
   `lambda_2` and `rho`, missing entries, no auto-tuning, continuation and prediction of a
