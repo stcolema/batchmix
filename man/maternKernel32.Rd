@@ -21,5 +21,5 @@ The covariance matrix.
 \description{
 Builds a Gaussian process covariance matrix; see header
 for the full derivation, references and the conditioning rationale for
-preferring this over \code{squaredExponentialKernel()}.
+preferring this over a squared-exponential kernel.
 }

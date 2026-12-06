@@ -58,11 +58,7 @@ public:
     t_loc = 2.0,
     
     // Our proposal window
-    t_df_proposal_window = 0.0, 
-    
-    // A value in the pdf defined by the degrees of freedom which we save to // [[Rcpp::export]]
-    // avoid recomputing
-    pdf_const = 0.0;
+    t_df_proposal_window = 0.0;
   
   arma::uvec t_df_count;
   arma::vec t_df, pdf_coef;

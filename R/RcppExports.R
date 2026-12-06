@@ -51,62 +51,6 @@ NULL
 #' @return N samples from Gamma(shape, rate).
 NULL
 
-#' @title The Beta Distribution
-#' @description Random generation from the Beta distribution.
-#' See https://en.wikipedia.org/wiki/Beta_distribution#Related_distributions.
-#' Samples from a Beta distribution based using two independent gamma
-#' distributions.
-#' @param a Shape parameter.
-#' @param b Shape parameter.
-#' @return Sample from Beta(a, b).
-NULL
-
-#' @title The Beta Distribution
-#' @description Random generation from the Beta distribution.
-#' See https://en.wikipedia.org/wiki/Beta_distribution#Related_distributions.
-#' Samples from a Beta distribution based using two independent gamma
-#' distributions.
-#' @param n The number of samples to draw.
-#' @param a Shape parameter.
-#' @param b Shape parameter.
-#' @return Sample from Beta(a, b).
-NULL
-
-#' @title Metropolis acceptance step
-#' @description Given a probaility, randomly accepts by sampling from a uniform 
-#' distribution.
-#' @param acceptance_prob Double between 0 and 1.
-#' @return Boolean indicating acceptance.
-NULL
-
-#' @title Accept proposal
-#' @description Determines if a proposal is accepted given a log ratio of scores 
-#' for the proposed and original values.
-#' @param proposed_model_score Score in the posterior kernel for the proposed 
-#' parameter value
-#' @param current_model_score Score in the posterior kernel for the current 
-#' parameter value
-#' @return Boolean indicating acceptance.
-NULL
-
-#' @title Sample mean
-#' @description calculate the sample mean of a matrix X.
-#' @param X Matrix
-#' @return Vector of the column means of X.
-NULL
-
-#' @title Calculate sample covariance
-#' @description Returns the unnormalised sample covariance. Required as
-#' arma::cov() does not work for singletons.
-#' @param data Data in matrix format
-#' @param sample_mean Sample mean for data
-#' @param n The number of samples in data
-#' @param n_col The number of columns in data
-#' @return One of the parameters required to calculate the posterior of the
-#'  Multivariate normal with uknown mean and covariance (the unnormalised
-#'  sample covariance).
-NULL
-
 #' @title The truncated Normal distribution (right-tail helper)
 #' @description Robert (1995, "Simulation of truncated normal variables",
 #' Statistics and Computing 5(2)) exponential-tilting rejection sampler
@@ -142,21 +86,10 @@ sampleLKJCorrelationMatrix <- function(P, eta) {
     .Call('_batchmix_sampleLKJCorrelationMatrix', PACKAGE = 'batchmix', P, eta)
 }
 
-#' @title Squared-exponential covariance kernel
-#' @description Builds a Gaussian process covariance matrix; see header.
-#' @param x Vector of 1-D locations.
-#' @param tau2 Marginal variance.
-#' @param length_scale Correlation length scale.
-#' @param jitter Diagonal jitter for numerical stability.
-#' @return The covariance matrix.
-squaredExponentialKernel <- function(x, tau2, length_scale, jitter) {
-    .Call('_batchmix_squaredExponentialKernel', PACKAGE = 'batchmix', x, tau2, length_scale, jitter)
-}
-
 #' @title Matern-3/2 covariance kernel
 #' @description Builds a Gaussian process covariance matrix; see header
 #' for the full derivation, references and the conditioning rationale for
-#' preferring this over \code{squaredExponentialKernel()}.
+#' preferring this over a squared-exponential kernel.
 #' @param x Vector of 1-D locations.
 #' @param tau2 Marginal variance.
 #' @param length_scale Correlation length scale.
@@ -190,36 +123,6 @@ maternKernel32 <- function(x, tau2, length_scale, jitter) {
 #' @return The covariance matrix, length(x) x length(x).
 gpKernelMatrix <- function(x, type, tau2, length_scale, jitter, level_var, slope_var) {
     .Call('_batchmix_gpKernelMatrix', PACKAGE = 'batchmix', x, type, tau2, length_scale, jitter, level_var, slope_var)
-}
-
-#' @title Multinomial-logit Gaussian process log-kernel
-#' @description The unnormalised log-posterior-kernel for one ALR
-#' coordinate of batch-dependent multinomial weights under a GP prior
-#' over the batch index; see header for the full derivation and
-#' references.
-#' @param eta B-vector, this ALR coordinate for each batch.
-#' @param eta_other_sum B-vector, the softmax normalising contribution of
-#' every other non-pivot category, held fixed this step.
-#' @param class_counts_j B-vector, per-batch counts in this category.
-#' @param class_counts_total B-vector, per-batch total item counts.
-#' @return The log-likelihood value for eta.
-multinomialLogitLogLik <- function(eta, eta_other_sum, class_counts_j, class_counts_total) {
-    .Call('_batchmix_multinomialLogitLogLik', PACKAGE = 'batchmix', eta, eta_other_sum, class_counts_j, class_counts_total)
-}
-
-#' @param eta B-vector, this ALR coordinate for each batch.
-#' @param eta_other_sum B-vector, the softmax normalising contribution of
-#' every other non-pivot category, held fixed this step.
-#' @param class_counts_j B-vector, per-batch counts in this category.
-#' @param class_counts_total B-vector, per-batch total item counts.
-#' @param gp_chol The LOWER-triangular Cholesky factor of the GP
-#' covariance matrix for this coordinate; see header for why a triangular
-#' solve against this, rather than forming/using the covariance's inverse
-#' directly, is the numerically-preferred modern approach.
-#' @param beta This coordinate's estimated GP intercept; see header.
-#' @return The unnormalised log-posterior-kernel value for eta.
-multinomialLogitGPLogKernel <- function(eta, eta_other_sum, class_counts_j, class_counts_total, gp_chol, beta) {
-    .Call('_batchmix_multinomialLogitGPLogKernel', PACKAGE = 'batchmix', eta, eta_other_sum, class_counts_j, class_counts_total, gp_chol, beta)
 }
 
 #' @title Build a correlation-matrix Cholesky factor from partial
@@ -375,25 +278,6 @@ batchCorrectedPosteriorMean <- function(X_t, labels, batch_vec, B, mu, mean_sum,
 #' @keywords internal
 minVIGreedyRefine <- function(psm, init, max_passes = 50L) {
     .Call('_batchmix_minVIGreedyRefine', PACKAGE = 'batchmix', psm, init, max_passes)
-}
-
-#' @title Diagnostic R/sigma-only chain (internal)
-#' @description Runs the R (correlation) and sigma (marginal SD)
-#' Metropolis-Hastings steps of \code{mvnSamplerSeparationStrategy} in
-#' isolation, for a single cluster/batch, to check their mixing/recovery
-#' independently of the rest of the sampler. Not part of the public
-#' workflow - see \code{\link{batchSemiSupervisedMixtureModel}} with
-#' \code{type = "MVN_LKJ"} for the real model.
-#' @param X The data matrix (items in rows).
-#' @param rho_true The true correlation used only for reporting/comparison
-#' by the caller; has no effect on the chain itself.
-#' @param n_iter Number of iterations to run.
-#' @param r_pw,sigma_pw Proposal windows for the R and sigma updates.
-#' @return A named list with the sampled \code{r}/\code{sigma1} traces and
-#' their acceptance rates.
-#' @keywords internal
-diagRSigmaOnlyChain2 <- function(X, rho_true, n_iter, r_pw, sigma_pw) {
-    .Call('_batchmix_diagRSigmaOnlyChain2', PACKAGE = 'batchmix', X, rho_true, n_iter, r_pw, sigma_pw)
 }
 
 #' @title Gamma log-likelihood

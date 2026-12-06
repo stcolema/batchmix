@@ -27,7 +27,7 @@
 #' # MCMC samples
 #' samples <- runBatchMix(X, n_iter, thin, batch_vec, "MVN")
 #'
-#' batch_shift_df <- getSampledClusterMeans(samples$means, n_iter = n_iter, thin = thin)
+#' cluster_means_df <- getSampledClusterMeans(samples$means, n_iter = n_iter, thin = thin)
 #'
 #' @importFrom tidyr pivot_longer contains
 getSampledClusterMeans <- function(sampled_cluster_means,
@@ -35,34 +35,5 @@ getSampledClusterMeans <- function(sampled_cluster_means,
                                    P = dim(sampled_cluster_means)[1],
                                    n_iter = dim(sampled_cluster_means)[3],
                                    thin = 1) {
-  # Check that the values of n_iter and thin make sense
-  if (floor(n_iter / thin) != dim(sampled_cluster_means)[3]) {
-    stop("The ratio of n_iter to thin does not match the number of samples present.")
-  }
-
-  # Stack the sampled matrices on top of each other
-  mean_df <- data.frame(t(apply(sampled_cluster_means, 3L, rbind)))
-
-  # Indices over columns and batches
-  col_inds <- seq(1, P)
-  group_inds <- seq(1, K)
-
-  # Give sensible column names
-  colnames(mean_df) <- paste0(
-    "Mu_",
-    sort(as.numeric(levels(interaction(group_inds, col_inds, sep = ""))))
-  )
-
-  # Add a variable for the iteration the sample comes from
-  iterations <- seq(1, n_iter / thin) * thin
-  mean_df$Iteration <- iterations
-
-  # Pivot to a long format ready for ``ggplot2``
-  mean_long_df <- tidyr::pivot_longer(mean_df, tidyr::contains("Mu_"))
-  mean_long_df$Dimension <- rep(col_inds, nrow(mean_long_df) / P)
-  mean_long_df$Cluster <- rep(group_inds, nrow(mean_long_df) / (K * P),
-    each = P
-  )
-
-  mean_long_df
+  .sampledArrayLong(sampled_cluster_means, K, P, n_iter, thin, "Mu_", "Cluster")
 }

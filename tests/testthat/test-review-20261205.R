@@ -455,3 +455,25 @@ test_that("bad starting values and windows are rejected with clear messages (L8,
     "sigma_proposal_window"
   )
 })
+
+test_that("getSampled*() names match their values when B, K or P reaches 10 (structural 7)", {
+  # value = 100 * group + feature, so each name can be checked against it.
+  make_array <- function(P, G, n) {
+    a <- array(0, c(P, G, n))
+    for (p in seq_len(P)) for (g in seq_len(G)) a[p, g, ] <- 100 * g + p
+    a
+  }
+  small <- getSampledBatchShift(make_array(2, 3, 4), n_iter = 4)
+  expect_equal(unique(small$name), c("M_11", "M_12", "M_21", "M_22", "M_31", "M_32"))
+  expect_equal(small$value, 100 * small$Batch + small$Dimension)
+
+  wide <- getSampledClusterMeans(make_array(11, 2, 4), n_iter = 4)
+  expect_equal(wide$value, 100 * wide$Cluster + wide$Dimension)
+  expect_equal(unique(wide$name)[c(10, 12)], c("Mu_1_10", "Mu_2_1"))
+
+  # Both indices at 10 or more: "S_111" would be batch 1, feature 11 and
+  # batch 11, feature 1.
+  both <- getSampledBatchScale(make_array(11, 11, 2), n_iter = 2)
+  expect_equal(length(unique(both$name)), 121)
+  expect_equal(both$value, 100 * both$Batch + both$Dimension)
+})

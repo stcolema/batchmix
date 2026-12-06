@@ -82,12 +82,6 @@ collectAcceptanceRates <- function(samples) {
     output_df <- cbind(output_df, t_df_rate)
   }
 
-  if (type == "MSN") {
-    phi_rate <- t(samples$phi_acceptance_rate)
-    colnames(phi_rate) <- paste0("phi_", seq(1, K))
-    output_df <- cbind(output_df, phi_rate)
-  }
-
   # Interaction term acceptance rate (one entry per feature dimension P;
   # see batchSemiSupervisedMixtureModel()'s include_interaction argument).
   if (isTRUE(samples$include_interaction) && !is.null(samples$gamma_acceptance_rate)) {

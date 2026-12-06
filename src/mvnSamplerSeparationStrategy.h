@@ -110,9 +110,9 @@ public:
 
   arma::uword s_scale_count = 0;
 
-  arma::uvec mu_count, r_count, sigma_count, m_count, S_count, phi_count, rcond_count;
-  arma::vec mu_0, r_log_det, cov_log_det, global_mean, z_k;
-  arma::mat scale, mu, m, S, phi, cov_comb_log_det, mean_sum, global_cov, sigma, Y;
+  arma::uvec mu_count, r_count, sigma_count, m_count, S_count;
+  arma::vec mu_0, r_log_det, cov_log_det;
+  arma::mat scale, mu, m, S, cov_comb_log_det, mean_sum, sigma, Y;
   arma::cube R, Sigma_mat, cov, cov_inv, cov_comb, cov_comb_inv;
   
   using sampler::sampler;

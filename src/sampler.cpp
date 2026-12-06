@@ -87,9 +87,7 @@ sampler::sampler(
     // Fixed (semi-supervised) labels. A fixed vector of all zeroes gives the
     // fully unsupervised model.
     fixed = _fixed;
-    N_fixed = arma::sum(fixed);
     uvec fixed_ind = find(fixed == 1);
-    unfixed_ind = find(fixed == 0);
 
     // Allocation probability matrix. For fixed items this holds a one-hot
     // encoding of the known label; for unfixed items it is populated by
@@ -646,9 +644,13 @@ void sampler::updateSimplexFromLogits() {
 // estimated intercept gp_beta(k) (see the header for why a bare zero-mean GP
 // is a needlessly restrictive special case). Each class's B logits are
 // updated by a block Metropolis-Hastings step (propose all B entries at
-// once, accept/reject as a whole) holding every other class fixed - the
-// cyclic scheme documented alongside multinomialLogitGPLogKernel() (Ren, Du,
-// Carin & Dunson, 2011; Linderman, Johnson & Adams, 2015). The common
+// once, accept/reject as a whole) holding every other class fixed (Ren, Du,
+// Carin & Dunson, 2011; Linderman, Johnson & Adams, 2015). The target is
+// softmaxLogLik() plus the GP log-prior, whose quadratic form
+// (eta - beta)' Sigma^-1 (eta - beta) = ||L^-1 (eta - beta)||^2 is evaluated
+// by a triangular solve against the Cholesky factor L, never by forming
+// Sigma^-1 (Rasmussen & Williams, 2006, Gaussian Processes for Machine
+// Learning, Algorithm 2.1). The common
 // per-batch shift the likelihood cannot see is then redrawn exactly (its
 // conditional is Gaussian with the GP covariance divided by K), and
 // gp_beta by an exact generalised-least-squares Gibbs step with a
@@ -855,10 +857,10 @@ void sampler::updatePartialPoolingWeights() {
 // still leave a condition number of ~1.75e4 for a realistic set of 10
 // irregularly-spaced batches whose closest pair is far closer together
 // than its farthest. Deliberately factorises via chol(), not inv_sympd():
-// every consumer (multinomialLogitGPLogKernel(), the whitening step in
+// every consumer (updateGPWeights() and the whitening step in
 // gpHyperparameterMetropolis() below) only ever needs a triangular solve
 // against this factor, never the covariance's explicit inverse - see
-// genericFunctions.h for why that is the numerically-preferred approach.
+// updateGPWeights() for why that is the numerically-preferred approach.
 void sampler::buildWellConditionedGPChol(
   double tau2, double length_scale,
   arma::mat& cov, arma::mat& chol_factor, double& jitter_used

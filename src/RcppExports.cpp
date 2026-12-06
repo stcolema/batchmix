@@ -34,20 +34,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// squaredExponentialKernel
-arma::mat squaredExponentialKernel(arma::vec x, double tau2, double length_scale, double jitter);
-RcppExport SEXP _batchmix_squaredExponentialKernel(SEXP xSEXP, SEXP tau2SEXP, SEXP length_scaleSEXP, SEXP jitterSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< arma::vec >::type x(xSEXP);
-    Rcpp::traits::input_parameter< double >::type tau2(tau2SEXP);
-    Rcpp::traits::input_parameter< double >::type length_scale(length_scaleSEXP);
-    Rcpp::traits::input_parameter< double >::type jitter(jitterSEXP);
-    rcpp_result_gen = Rcpp::wrap(squaredExponentialKernel(x, tau2, length_scale, jitter));
-    return rcpp_result_gen;
-END_RCPP
-}
 // maternKernel32
 arma::mat maternKernel32(arma::vec x, double tau2, double length_scale, double jitter);
 RcppExport SEXP _batchmix_maternKernel32(SEXP xSEXP, SEXP tau2SEXP, SEXP length_scaleSEXP, SEXP jitterSEXP) {
@@ -76,36 +62,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type level_var(level_varSEXP);
     Rcpp::traits::input_parameter< double >::type slope_var(slope_varSEXP);
     rcpp_result_gen = Rcpp::wrap(gpKernelMatrix(x, type, tau2, length_scale, jitter, level_var, slope_var));
-    return rcpp_result_gen;
-END_RCPP
-}
-// multinomialLogitLogLik
-double multinomialLogitLogLik(arma::vec eta, arma::vec eta_other_sum, arma::vec class_counts_j, arma::vec class_counts_total);
-RcppExport SEXP _batchmix_multinomialLogitLogLik(SEXP etaSEXP, SEXP eta_other_sumSEXP, SEXP class_counts_jSEXP, SEXP class_counts_totalSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< arma::vec >::type eta(etaSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type eta_other_sum(eta_other_sumSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type class_counts_j(class_counts_jSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type class_counts_total(class_counts_totalSEXP);
-    rcpp_result_gen = Rcpp::wrap(multinomialLogitLogLik(eta, eta_other_sum, class_counts_j, class_counts_total));
-    return rcpp_result_gen;
-END_RCPP
-}
-// multinomialLogitGPLogKernel
-double multinomialLogitGPLogKernel(arma::vec eta, arma::vec eta_other_sum, arma::vec class_counts_j, arma::vec class_counts_total, arma::mat gp_chol, double beta);
-RcppExport SEXP _batchmix_multinomialLogitGPLogKernel(SEXP etaSEXP, SEXP eta_other_sumSEXP, SEXP class_counts_jSEXP, SEXP class_counts_totalSEXP, SEXP gp_cholSEXP, SEXP betaSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< arma::vec >::type eta(etaSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type eta_other_sum(eta_other_sumSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type class_counts_j(class_counts_jSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type class_counts_total(class_counts_totalSEXP);
-    Rcpp::traits::input_parameter< arma::mat >::type gp_chol(gp_cholSEXP);
-    Rcpp::traits::input_parameter< double >::type beta(betaSEXP);
-    rcpp_result_gen = Rcpp::wrap(multinomialLogitGPLogKernel(eta, eta_other_sum, class_counts_j, class_counts_total, gp_chol, beta));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -222,21 +178,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< arma::uvec >::type init(initSEXP);
     Rcpp::traits::input_parameter< arma::uword >::type max_passes(max_passesSEXP);
     rcpp_result_gen = Rcpp::wrap(minVIGreedyRefine(psm, init, max_passes));
-    return rcpp_result_gen;
-END_RCPP
-}
-// diagRSigmaOnlyChain2
-Rcpp::List diagRSigmaOnlyChain2(arma::mat X, double rho_true, arma::uword n_iter, double r_pw, double sigma_pw);
-RcppExport SEXP _batchmix_diagRSigmaOnlyChain2(SEXP XSEXP, SEXP rho_trueSEXP, SEXP n_iterSEXP, SEXP r_pwSEXP, SEXP sigma_pwSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< arma::mat >::type X(XSEXP);
-    Rcpp::traits::input_parameter< double >::type rho_true(rho_trueSEXP);
-    Rcpp::traits::input_parameter< arma::uword >::type n_iter(n_iterSEXP);
-    Rcpp::traits::input_parameter< double >::type r_pw(r_pwSEXP);
-    Rcpp::traits::input_parameter< double >::type sigma_pw(sigma_pwSEXP);
-    rcpp_result_gen = Rcpp::wrap(diagRSigmaOnlyChain2(X, rho_true, n_iter, r_pw, sigma_pw));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -859,11 +800,8 @@ RcppExport SEXP run_testthat_tests(SEXP);
 static const R_CallMethodDef CallEntries[] = {
     {"_batchmix_createSimilarityMat", (DL_FUNC) &_batchmix_createSimilarityMat, 1},
     {"_batchmix_sampleLKJCorrelationMatrix", (DL_FUNC) &_batchmix_sampleLKJCorrelationMatrix, 2},
-    {"_batchmix_squaredExponentialKernel", (DL_FUNC) &_batchmix_squaredExponentialKernel, 4},
     {"_batchmix_maternKernel32", (DL_FUNC) &_batchmix_maternKernel32, 4},
     {"_batchmix_gpKernelMatrix", (DL_FUNC) &_batchmix_gpKernelMatrix, 7},
-    {"_batchmix_multinomialLogitLogLik", (DL_FUNC) &_batchmix_multinomialLogitLogLik, 4},
-    {"_batchmix_multinomialLogitGPLogKernel", (DL_FUNC) &_batchmix_multinomialLogitGPLogKernel, 6},
     {"_batchmix_buildCorrelationCholeskyFromZ", (DL_FUNC) &_batchmix_buildCorrelationCholeskyFromZ, 2},
     {"_batchmix_choleskyToPartialCorrelations", (DL_FUNC) &_batchmix_choleskyToPartialCorrelations, 2},
     {"_batchmix_logJacobianZToR", (DL_FUNC) &_batchmix_logJacobianZToR, 2},
@@ -872,7 +810,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_batchmix_interactionLogLikDelta", (DL_FUNC) &_batchmix_interactionLogLikDelta, 7},
     {"_batchmix_batchCorrectedPosteriorMean", (DL_FUNC) &_batchmix_batchCorrectedPosteriorMean, 8},
     {"_batchmix_minVIGreedyRefine", (DL_FUNC) &_batchmix_minVIGreedyRefine, 3},
-    {"_batchmix_diagRSigmaOnlyChain2", (DL_FUNC) &_batchmix_diagRSigmaOnlyChain2, 5},
     {"_batchmix_gammaLogLikelihood", (DL_FUNC) &_batchmix_gammaLogLikelihood, 3},
     {"_batchmix_invGammaLogLikelihood", (DL_FUNC) &_batchmix_invGammaLogLikelihood, 3},
     {"_batchmix_wishartLogLikelihood", (DL_FUNC) &_batchmix_wishartLogLikelihood, 4},

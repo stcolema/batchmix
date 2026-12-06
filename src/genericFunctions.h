@@ -67,66 +67,6 @@ double rGamma(double shape, double rate);
 //' @return N samples from Gamma(shape, rate).
 arma::vec rGamma(uword N, double shape, double rate);
 
-//' @title The Beta Distribution
-//' @description Random generation from the Beta distribution.
-//' See https://en.wikipedia.org/wiki/Beta_distribution#Related_distributions.
-//' Samples from a Beta distribution based using two independent gamma
-//' distributions.
-//' @param a Shape parameter.
-//' @param b Shape parameter.
-//' @return Sample from Beta(a, b).
-double rBeta(double a, double b);
-
-//' @title The Beta Distribution
-//' @description Random generation from the Beta distribution.
-//' See https://en.wikipedia.org/wiki/Beta_distribution#Related_distributions.
-//' Samples from a Beta distribution based using two independent gamma
-//' distributions.
-//' @param n The number of samples to draw.
-//' @param a Shape parameter.
-//' @param b Shape parameter.
-//' @return Sample from Beta(a, b).
-arma::vec rBeta(arma::uword n, double a, double b);
-
-//' @title Metropolis acceptance step
-//' @description Given a probaility, randomly accepts by sampling from a uniform 
-//' distribution.
-//' @param acceptance_prob Double between 0 and 1.
-//' @return Boolean indicating acceptance.
-bool metropolisAcceptanceStep(double acceptance_prob);
-
-
-//' @title Accept proposal
-//' @description Determines if a proposal is accepted given a log ratio of scores 
-//' for the proposed and original values.
-//' @param proposed_model_score Score in the posterior kernel for the proposed 
-//' parameter value
-//' @param current_model_score Score in the posterior kernel for the current 
-//' parameter value
-//' @return Boolean indicating acceptance.
-bool acceptProposal(double proposed_model_score, double current_model_score);
-
-//' @title Sample mean
-//' @description calculate the sample mean of a matrix X.
-//' @param X Matrix
-//' @return Vector of the column means of X.
-vec sampleMean(arma::mat X);
-
-//' @title Calculate sample covariance
-//' @description Returns the unnormalised sample covariance. Required as
-//' arma::cov() does not work for singletons.
-//' @param data Data in matrix format
-//' @param sample_mean Sample mean for data
-//' @param n The number of samples in data
-//' @param n_col The number of columns in data
-//' @return One of the parameters required to calculate the posterior of the
-//'  Multivariate normal with uknown mean and covariance (the unnormalised
-//'  sample covariance).
-arma::mat calcSampleCov(arma::mat data,
-                        arma::vec sample_mean,
-                        arma::uword N,
-                        arma::uword P
-);
 
 //' @title The LKJ distribution
 //' @description Random generation of a P x P correlation matrix from the
@@ -168,26 +108,6 @@ arma::mat sampleLKJCorrelationMatrix(arma::uword P, double eta);
 //' @return A draw from Normal(mean, sd^2) truncated to (lower, upper).
 double rTruncNorm(double mean, double sd, double lower, double upper);
 
-//' @title Squared-exponential covariance kernel
-//' @description Builds the covariance matrix of a zero-mean Gaussian
-//' process with a squared-exponential (RBF) kernel evaluated at a set of
-//' 1-D locations, k(x, x') = tau2 * exp(-(x - x')^2 / (2 * length_scale^2)),
-//' plus a small jitter added to the diagonal for numerical positive
-//' definiteness. Intended use here: x is the (ordered, e.g. time-indexed)
-//' batch index, so that this encodes "batch i's parameter is correlated
-//' with batch i - 1 and i + 1, decaying with |i - j| / length_scale" -
-//' see the design note in mvnSamplerMixed.h / the package documentation
-//' for the batch-dependent-weights model this supports.
-//' @param x Vector of 1-D locations (e.g. batch indices or timestamps).
-//' @param tau2 Marginal variance (amount of variation away from the mean
-//' function).
-//' @param length_scale How many units of x the correlation persists over;
-//' larger values give smoother (more strongly correlated) functions.
-//' @param jitter Small value added to the diagonal for numerical
-//' stability (e.g. 1e-6).
-//' @return The covariance matrix, length(x) x length(x).
-arma::mat squaredExponentialKernel(arma::vec x, double tau2, double length_scale, double jitter);
-
 //' @title Matern-3/2 covariance kernel
 //' @description Builds the covariance matrix of a zero-mean Gaussian
 //' process with a Matern kernel of smoothness nu = 3/2 evaluated at a set
@@ -195,7 +115,7 @@ arma::mat squaredExponentialKernel(arma::vec x, double tau2, double length_scale
 //' exp(-sqrt(3)|x-x'|/length_scale), plus a small jitter added to the
 //' diagonal for numerical positive definiteness.
 //'
-//' Used (as of this version) in preference to \code{squaredExponentialKernel()}
+//' Used in preference to a squared-exponential kernel
 //' for the batch-dependent-weights GP prior (see \code{sampler::updateGPWeights()}):
 //' the squared-exponential kernel is real-analytic (infinitely
 //' differentiable), which makes its Gram matrix's eigenvalues decay
@@ -236,98 +156,6 @@ arma::mat maternKernel32(arma::vec x, double tau2, double length_scale, double j
 
 arma::mat gpKernelMatrix(arma::vec x, arma::uword type, double tau2, double length_scale,
                          double jitter, double level_var, double slope_var);
-
-//' @title Multinomial-logit Gaussian process log-kernel
-//' @description The unnormalised log-posterior-kernel for one additive
-//' log-ratio (ALR) coordinate of a set of batch-dependent multinomial
-//' class-weight vectors, under a Gaussian process prior over the ordered
-//' batch index (Aitchison, 1982, for the ALR transform; Ren, Du, Carin &
-//' Dunson, 2011, "The Logistic Stick-Breaking Process," JMLR, and
-//' Linderman, Johnson & Adams, 2015, "Dependent Multinomial Models Made
-//' Easy," NeurIPS, for GP/AR-linked multinomial weights - this is the
-//' Metropolis-Hastings-compatible route described there, rather than
-//' their more efficient but considerably more involved Polya-Gamma Gibbs
-//' sampler). Combines the GP log-prior for this ALR coordinate across all
-//' batches (now centred on an estimated intercept \code{beta}, rather
-//' than fixed at 0 - see \code{sampler::gp_beta} - matching the
-//' \eqn{z_k(x)^\top \beta_k + w_k(x)}, \eqn{w_k \sim GP(0, K)}
-//' decomposition in Ren, Du, Carin & Dunson (2011) themselves, of which an
-//' intercept-free zero-mean GP alone is a needlessly restrictive special
-//' case) with the multinomial-logit log-likelihood contribution that
-//' coordinate makes to every batch's observed class counts (see
-//' \code{multinomialLogitLogLik()} for that half alone).
-//'
-//' The GP log-prior quadratic form is evaluated via a triangular solve
-//' against the covariance's Cholesky factor
-//' (\eqn{\|L^{-1}(\eta-\beta)\|^2 = (\eta-\beta)^\top \Sigma^{-1}
-//' (\eta-\beta)} exactly, since \eqn{\Sigma = LL^\top}), never by forming
-//' \eqn{\Sigma^{-1}} explicitly - the standard numerically-preferred
-//' approach for Gaussian-process quadratic forms (Rasmussen & Williams,
-//' 2006, "Gaussian Processes for Machine Learning," MIT Press, Algorithm
-//' 2.1; carried through essentially unchanged into current GP software,
-//' e.g. GPyTorch's and GPflow's linear-solve-based, inversion-free
-//' internals, Gardner, Pleiss, Bindel, Weinberger & Wilson, 2018,
-//' "GPyTorch," NeurIPS).
-//' @param eta B-vector, the j-th ALR coordinate (log(w_{b,j} / w_{b,K}))
-//' for each batch b = 1, ..., B.
-//' @param eta_other_sum B-vector, sum_{j' != j} exp(eta_{b,j'}) for each
-//' batch b (i.e. everything other than coordinate j and the pivot
-//' category K that enters the softmax denominator); pass a vector of
-//' zeros if K = 2 (only one free coordinate, no other categories).
-//' @param class_counts_j B-vector, the number of items in each batch
-//' currently allocated to class j (the numerator category for this ALR
-//' coordinate).
-//' @param class_counts_total B-vector, the total number of items in each
-//' batch.
-//' @param gp_chol The B x B LOWER-triangular Cholesky factor of the GP
-//' covariance matrix for this coordinate (see \code{maternKernel32()});
-//' \eqn{\Sigma = }\code{gp_chol \%*\% t(gp_chol)}.
-//' @param beta This coordinate's estimated GP intercept (the prior mean
-//' every batch's eta is shrunk towards, in the absence of nearby-in-time
-//' information) - see \code{sampler::gp_beta}.
-//' @return The unnormalised log-posterior-kernel value for eta.
-double multinomialLogitGPLogKernel(
-  arma::vec eta,
-  arma::vec eta_other_sum,
-  arma::vec class_counts_j,
-  arma::vec class_counts_total,
-  arma::mat gp_chol,
-  double beta
-);
-
-//' @title Multinomial-logit log-likelihood (no prior)
-//' @description Just the log-likelihood half of
-//' \code{multinomialLogitGPLogKernel()} - the contribution one ALR
-//' coordinate's values make to every batch's observed class counts, with
-//' no GP (or any other) prior term attached. Factored out so that a
-//' hyperparameter update proposing a new covariance structure for the SAME
-//' underlying (reparameterised) draw can compare how much the likelihood
-//' alone prefers the old vs the new implied eta, without needing to
-//' re-derive or cancel a prior term at all - see
-//' \code{sampler::gpHyperparameterMetropolis()} for why that decomposition
-//' (rather than evaluating a GP prior density under two different
-//' covariance matrices directly) is what avoids the well-known
-//' funnel-shaped pathology of jointly updating a hierarchical model's
-//' variance/length-scale and its latent values in their natural, mutually
-//' entangled ("centred") parameterisation (Neal, 2003, "Slice sampling,"
-//' Annals of Statistics, Section 8.1; Papaspiliopoulos, Roberts & Skold,
-//' 2007, "A general framework for the parametrization of hierarchical
-//' models," Statistical Science; Betancourt & Girolami, 2015, "Hamiltonian
-//' Monte Carlo for Hierarchical Models," in "Current Trends in Bayesian
-//' Methodology with Applications"; Betancourt, 2020, "Robust Gaussian
-//' Process Modeling," Stan case study, applying the same fix specifically
-//' to a GP's length-scale/marginal-variance).
-//' @param eta B-vector, the j-th ALR coordinate for each batch.
-//' @param eta_other_sum B-vector; see \code{multinomialLogitGPLogKernel()}.
-//' @param class_counts_j B-vector, per-batch counts in this category.
-//' @param class_counts_total B-vector, per-batch total item counts.
-//' @return The log-likelihood value for eta.
-double multinomialLogitLogLik(
-  arma::vec eta,
-  arma::vec eta_other_sum,
-  arma::vec class_counts_j,
-  arma::vec class_counts_total
-);
 
 //' @title Quantile-match an Inverse-Gamma boundary-avoiding prior
 //' @description Solves for the (shape, rate) of an

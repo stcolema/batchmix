@@ -48,35 +48,6 @@ context("Unit test for reduced PDF functions.") {
     expect_true(compareDoubles(lkjLogLikelihood(R2, 1.0), 0.0));
   }
 
-  arma::vec gp_x = {1, 2, 3, 4, 5, 6};
-  arma::mat gp_cov6 = squaredExponentialKernel(gp_x, 2.0, 1.5, 1e-6);
-
-  test_that("squared-exponential kernel") {
-    expect_true(compareDoubles(gp_cov6(0, 0), 2.0 + 1e-6, 1e-9));
-    expect_true(compareDoubles(gp_cov6(0, 1), 1.601474805834, 1e-9));
-    expect_true(compareDoubles(gp_cov6(0, 3), 0.270670566473, 1e-9));
-    // symmetric
-    expect_true(compareDoubles(gp_cov6(2, 5), gp_cov6(5, 2), 1e-12));
-  }
-
-  arma::vec eta_gp = {0.5, -0.2, 1.0};
-  arma::vec eta_other_sum_gp = {0.0, 0.0, 0.0};
-  arma::vec counts_j_gp = {7, 3, 12};
-  arma::vec counts_tot_gp = {10, 10, 20};
-  arma::mat gp_cov3 = squaredExponentialKernel(arma::vec({1, 2, 3}), 1.0, 1.0, 1e-6);
-  arma::mat gp_chol3;
-  arma::chol(gp_chol3, gp_cov3, "lower");
-
-  test_that("multinomial-logit GP log kernel") {
-    // beta = 0: reduces to the zero-mean case this reference value was
-    // computed under, before the GP prior gained its own estimated
-    // intercept (see sampler::gp_beta). The reference value itself is
-    // unchanged by the switch from an explicit gp_cov_inv to a Cholesky
-    // solve against gp_chol3: v' Sigma^-1 v == ||L^-1 v||^2 exactly.
-    double val = multinomialLogitGPLogKernel(eta_gp, eta_other_sum_gp, counts_j_gp, counts_tot_gp, gp_chol3, 0.0);
-    expect_true(compareDoubles(val, -29.079613732263, 1e-6));
-  }
-
   arma::mat Z_chol(3, 3, arma::fill::zeros);
   Z_chol(1, 0) = 0.5;
   Z_chol(2, 0) = -0.3;

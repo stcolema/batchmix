@@ -38,34 +38,5 @@ getSampledBatchShift <- function(sampled_batch_shift,
                                  P = dim(sampled_batch_shift)[1],
                                  n_iter = dim(sampled_batch_shift)[3],
                                  thin = 1) {
-  # Check that the values of n_iter and thin make sense
-  if (floor(n_iter / thin) != dim(sampled_batch_shift)[3]) {
-    stop("The ratio of n_iter to thin does not match the number of samples present.")
-  }
-
-  # Stack the sampled matrices on top of each other
-  sample_df <- data.frame(t(apply(sampled_batch_shift, 3L, rbind)))
-
-  # Indices over columns and batches
-  col_inds <- seq(1, P)
-  batch_inds <- seq(1, B)
-
-  # Give sensible column names
-  colnames(sample_df) <- paste0(
-    "M_",
-    sort(as.numeric(levels(interaction(batch_inds, col_inds, sep = ""))))
-  )
-
-  # Add a variable for the iteration the sample comes from
-  iterations <- seq(1, n_iter / thin) * thin
-  sample_df$Iteration <- iterations
-
-  # Pivot to a long format ready for ``ggplot2``
-  long_sample_df <- tidyr::pivot_longer(sample_df, tidyr::contains("M_"))
-  long_sample_df$Dimension <- rep(col_inds, nrow(long_sample_df) / P)
-  long_sample_df$Batch <- rep(batch_inds, nrow(long_sample_df) / (B * P),
-    each = P
-  )
-
-  long_sample_df
+  .sampledArrayLong(sampled_batch_shift, B, P, n_iter, thin, "M_", "Batch")
 }

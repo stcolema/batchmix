@@ -120,7 +120,7 @@ test_that("the batch x cluster interaction term stays on the sum-to-zero subspac
 
 test_that("GP-correlated batch weights recover a smooth batch-dependent trend (regression for the GP-jitter conditioning bug)", {
   # Regression for a numerical bug: a fixed, tiny jitter (1e-6) made
-  # squaredExponentialKernel()'s covariance matrix catastrophically
+  # the (since removed) squared-exponential kernel's covariance matrix catastrophically
   # ill-conditioned for realistic length-scale choices (condition number
   # ~1.7e7 in the case that exposed this), which silently corrupted
   # gp_cov_inv and drove the eta-coordinate acceptance rate to ~0 - fixed by

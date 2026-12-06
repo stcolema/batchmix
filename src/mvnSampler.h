@@ -107,9 +107,9 @@ public:
 
   arma::uword s_scale_count = 0;
 
-  arma::uvec mu_count, cov_count, m_count, S_count, phi_count, rcond_count;
-  arma::vec xi, cov_log_det, global_mean;
-  arma::mat scale, mu, m, S, phi, cov_comb_log_det, mean_sum, global_cov, Y;
+  arma::uvec mu_count, cov_count, m_count, S_count;
+  arma::vec xi, cov_log_det;
+  arma::mat scale, mu, m, S, cov_comb_log_det, mean_sum, Y;
   arma::cube cov, cov_inv, cov_comb, cov_comb_inv;
   
   using sampler::sampler;

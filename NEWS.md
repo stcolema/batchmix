@@ -111,6 +111,28 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   and includes odd and very short chains; burn-ins that are not a multiple of `thin` are
   tested.
 
+## Internal clean-up before the driver refactor
+
+* Removed unused code: the C++ helpers `rBeta()`, `metropolisAcceptanceStep()`,
+  `acceptProposal()`, `sampleMean()`, `calcSampleCov()` and `squaredExponentialKernel()`;
+  the pivot-parameterised `multinomialLogitLogLik()` and `multinomialLogitGPLogKernel()`,
+  which comments cited as the live GP kernel although `updateGPWeights()` has used a
+  softmax likelihood since the reference class was dropped; the diagnostic
+  `diagRSigmaOnlyChain2()`; unused or shadowed class members; and an `"MSN"` branch
+  of `collectAcceptanceRates()` for a model type that no longer exists. None was
+  exported. Output is unchanged: every golden fixture is bit-identical.
+* `getSampledBatchShift()`, `getSampledBatchScale()` and `getSampledClusterMeans()`
+  share one implementation. Their `name` column was built by sorting the pasted indices
+  numerically, which put names out of column order once there were 10 or more features
+  and gave duplicate names when both indices reached 10 (batch 1, feature 11 and batch
+  11, feature 1 were both `"111"`). The `Dimension`, `Batch` and `Cluster` columns, which
+  the plotting functions use, were always right. Names are unchanged below 10; from 10
+  the indices are separated by `"_"`.
+* New golden fixtures (`tests/testthat/test-golden-extended.R`) pin, for every model
+  type, GP and global weights, sampled GP hyperparameters, the interaction term, fixed
+  `lambda_2` and `rho`, missing entries, no auto-tuning, continuation and prediction of a
+  new batch.
+
 ## Fixes from an adversarial review of the samplers and priors
 
 * **`MVN_MIXED` with a binary column barely updated the batch scale of the continuous

@@ -2,7 +2,7 @@
 #' @title Get sampled batch shift
 #' @description Given an array of sampled batch scales from the
 #' ``mixtureModel`` function, acquire a tidy version ready for ``ggplot2`` use.
-#' @param sampled_batch_scale A 3D array of sampled batch mean shifts.
+#' @param sampled_batch_scale A 3D array of sampled batch scales.
 #' @param B The number of batches present. Defaults to the number of columns in
 #' the batch mean matrix from the first sample.
 #' @param P The dimension of the batch mean shifts. Defaults to the number of
@@ -27,7 +27,7 @@
 #' # MCMC samples
 #' samples <- runBatchMix(X, n_iter, thin, batch_vec, "MVN")
 #'
-#' batch_scale_df <- getSampledBatchShift(samples$batch_scale, n_iter = n_iter, thin = thin)
+#' batch_scale_df <- getSampledBatchScale(samples$batch_scale, n_iter = n_iter, thin = thin)
 #'
 #' @importFrom tidyr pivot_longer contains
 getSampledBatchScale <- function(sampled_batch_scale,
@@ -35,34 +35,5 @@ getSampledBatchScale <- function(sampled_batch_scale,
                                  P = dim(sampled_batch_scale)[1],
                                  n_iter = dim(sampled_batch_scale)[3],
                                  thin = 1) {
-  # Check that the values of n_iter and thin make sense
-  if (floor(n_iter / thin) != dim(sampled_batch_scale)[3]) {
-    stop("The ratio of n_iter to thin does not match the number of samples present.")
-  }
-
-  # Stack the sampled matrices on top of each other
-  sample_df <- data.frame(t(apply(sampled_batch_scale, 3L, rbind)))
-
-  # Indices over columns and batches
-  col_inds <- seq(1, P)
-  batch_inds <- seq(1, B)
-
-  # Give sensible column names
-  colnames(sample_df) <- paste0(
-    "S_",
-    sort(as.numeric(levels(interaction(batch_inds, col_inds, sep = ""))))
-  )
-
-  # Add a variable for the iteration the sample comes from
-  iterations <- seq(1, n_iter / thin) * thin
-  sample_df$Iteration <- iterations
-
-  # Pivot to a long format ready for ``ggplot2``
-  long_sample_df <- tidyr::pivot_longer(sample_df, tidyr::contains("S_"))
-  long_sample_df$Dimension <- rep(col_inds, nrow(long_sample_df) / P)
-  long_sample_df$Batch <- rep(batch_inds, nrow(long_sample_df) / (B * P),
-    each = P
-  )
-
-  long_sample_df
+  .sampledArrayLong(sampled_batch_scale, B, P, n_iter, thin, "S_", "Batch")
 }
