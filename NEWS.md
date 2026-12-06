@@ -164,6 +164,18 @@ Regression tests are in `tests/testthat/test-review-20261205.R`.
   `log_sigma_prior_sd`, previously `beta` and `xi`; the header described `xi` as a
   variance, but the code used it as a standard deviation. Draws are bit-identical,
   including for `eta` other than 1.
+* `MVN_MIXED` (`mvnSamplerMixed`) no longer overrides seven of the LKJ sampler's methods
+  (the prior draws of sigma and the batch scale, the decomposition of a supplied
+  covariance, the sigma and batch-scale moves, the batch-scale kernel and the update of
+  its concentration) with copies that skip binary columns. The shared methods skip
+  the columns marked in a per-column mask, `unit_scale_cols`, which only `MVN_MIXED`
+  sets; `MVN_MIXED` keeps only its latent-data step. Draws are bit-identical for every
+  model type, including `MVN_MIXED` fits with no binary column or several. One
+  behaviour changes: the initial prior draw of an `MVN_MIXED` covariance now retries a
+  draw that cannot be inverted numerically, as `MVN_LKJ` already did, instead of
+  stopping the chain with an error.
+* A test checks that a binary column's marginal standard deviation and batch scale stay
+  at 1 through every update, including for supplied covariances and empty clusters.
 * New golden fixtures (`tests/testthat/test-golden-extended.R`) pin, for every model
   type, GP and global weights, sampled GP hyperparameters, the interaction term, fixed
   `lambda_2` and `rho`, missing entries, no auto-tuning, continuation and prediction of a

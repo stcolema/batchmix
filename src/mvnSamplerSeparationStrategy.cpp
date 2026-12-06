@@ -103,6 +103,11 @@ void mvnSamplerSeparationStrategy::sampleCovPrior() {
       log_sigma = randn<vec>(P, distr_param(log_sigma_prior_mean, log_sigma_prior_sd));
 
       sigma.col(k) = exp(log_sigma);
+      for(uword p = 0; p < P; p++) {
+        if(hasUnitScale(p)) {
+          sigma(p, k) = 1.0;
+        }
+      }
       Sigma_mat.slice(k).diag() = sigma.col(k);
 
       cov.slice(k) = Sigma_mat.slice(k) * R.slice(k) * Sigma_mat.slice(k);
@@ -121,6 +126,14 @@ void mvnSamplerSeparationStrategy::decomposeCovariance() {
     arma::mat R_k = d_inv * cov.slice(k) * d_inv;
     R_k = 0.5 * (R_k + R_k.t());
     R_k.diag().ones();
+
+    // A column with its scale fixed at 1 (see unit_scale_cols) keeps the
+    // correlations of the supplied covariance but has unit variance.
+    for(uword p = 0; p < P; p++) {
+      if(hasUnitScale(p)) {
+        sd(p) = 1.0;
+      }
+    }
 
     sigma.col(k) = sd;
     Sigma_mat.slice(k).zeros();
@@ -481,9 +494,10 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
   
   for(arma::uword k = 0; k < K ; k++) {
     
-    // Rcpp::Rcout << "\n\nSIGMA: Loop " << k << "\n";
-    
     sigma_mat_proposed.diag() = sigma.col(k);
+    // A column with its scale fixed at 1 (see unit_scale_cols) is never
+    // proposed or redrawn, so it keeps its current value.
+    sigma_proposed = sigma.col(k);
     next = false;
     
     proposed_cov_comb.zeros();
@@ -520,7 +534,20 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
       const arma::uword max_attempts = 50;
       for(arma::uword attempt = 0; attempt < max_attempts && !ok; attempt++) {
 
-        sigma_proposed = arma::exp(arma::randn<vec>(P, distr_param(log_sigma_prior_mean, log_sigma_prior_sd)));
+        // Both branches draw the free sigma_{k,p} from the same prior. They
+        // differ only in how they consume the random-number stream (a
+        // vector draw takes its normals in pairs), and are kept apart so
+        // that a seed reproduces the draws of earlier versions for both
+        // MVN_LKJ and MVN_MIXED.
+        if(unit_scale_cols.is_empty()) {
+          sigma_proposed = arma::exp(arma::randn<vec>(P, distr_param(log_sigma_prior_mean, log_sigma_prior_sd)));
+        } else {
+          for(uword p = 0; p < P; p++) {
+            if(!hasUnitScale(p)) {
+              sigma_proposed(p) = std::exp(arma::randn(distr_param(log_sigma_prior_mean, log_sigma_prior_sd)));
+            }
+          }
+        }
         sigma_mat_proposed.diag() = sigma_proposed;
 
         proposed_cov = sigma_mat_proposed * R.slice(k) * sigma_mat_proposed;
@@ -554,11 +581,13 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
       }
     } else {
 
-      // Proposal density is a Wishart with an expected value of the current
-      // covariance matrix
+      // Gamma random-walk proposal for each free sigma_{k,p}, with mean
+      // equal to its current value
       for(uword p = 0; p < P; p++) {
 
-        // Rcpp::Rcout << "Inter Loop: " << p << "\n";
+        if(hasUnitScale(p)) {
+          continue;
+        }
 
         sigma_proposed(p) = randg( distr_param( sigma(p, k) * sigma_proposal_window, 1.0 / sigma_proposal_window) );
 

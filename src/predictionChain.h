@@ -145,7 +145,7 @@ public:
 };
 
 // MVN_MIXED: binary (probit) columns have their batch scale fixed at 1 for
-// identification (see mvnSamplerMixed::sampleSPrior()) and
+// identification (see unit_scale_cols in mvnSampler.h) and
 // batchScaleMetropolis() never moves them, so the new batch's entries are
 // pinned whatever their initial value.
 class MixedPredictionExtras {

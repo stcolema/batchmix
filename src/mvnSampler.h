@@ -104,6 +104,17 @@ public:
 
   arma::uword s_scale_count = 0;
 
+  // Columns whose batch scale is fixed at 1 rather than sampled, as is
+  // their marginal standard deviation in the LKJ-based samplers: the binary
+  // (probit) columns of mvnSamplerMixed, whose latent scale is not
+  // identified (Chib & Greenberg, 1998). One 0/1 entry per column in
+  // mvnSamplerMixed; empty, meaning every column is free, in the other
+  // samplers.
+  arma::uvec unit_scale_cols;
+  bool hasUnitScale(arma::uword p) const {
+    return !unit_scale_cols.is_empty() && unit_scale_cols(p) == 1;
+  }
+
   arma::uvec mu_count, cov_count, m_count, S_count;
   arma::vec xi, cov_log_det;
   arma::mat scale, mu, m, S, cov_comb_log_det, mean_sum, Y;

@@ -327,7 +327,7 @@
   ), nrow = P, ncol = n_saved)
 
   # MVN_MIXED pins S_{b,p} = 1 on binary (probit) columns for identifiability
-  # (mvnSamplerMixed::sampleSPrior()), so a new batch's scale is 1 there too.
+  # (unit_scale_cols in src/mvnSampler.h), so a new batch's scale is 1 there too.
   if (!is.null(column_type)) {
     scale_draws[column_type == 1L, ] <- 1.0
   }

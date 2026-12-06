@@ -179,7 +179,11 @@ void mvnSampler::sampleMuPrior() {
 void mvnSampler::sampleSPrior() {
   for(uword b = 0; b < B; b++){
     for(uword p = 0; p < P; p++){
-      S(p, b) = S_loc + 1.0 / randg<double>( distr_param(rho, 1.0 / theta ) );
+      if(hasUnitScale(p)) {
+        S(p, b) = 1.0;
+      } else {
+        S(p, b) = S_loc + 1.0 / randg<double>( distr_param(rho, 1.0 / theta ) );
+      }
     }
   }
 };
@@ -253,9 +257,14 @@ void mvnSampler::sScaleConcentrationMetropolis() {
   double rho_proposed = 2.0 + std::exp(log_conc_proposed);
   double theta_proposed = s_scale_prior_mean * (rho_proposed - 1.0);
 
+  // A column with its scale fixed at 1 (see unit_scale_cols) holds no
+  // draw from the batch-scale family, so it does not inform rho.
   double current_score = 0.0, proposed_score = 0.0;
   for (uword b = 0; b < B; b++) {
     for (uword p = 0; p < P; p++) {
+      if(hasUnitScale(p)) {
+        continue;
+      }
       double s_b_p = S(p, b) - S_loc;
       current_score += invGammaLogLikelihood(s_b_p, rho, theta);
       proposed_score += invGammaLogLikelihood(s_b_p, rho_proposed, theta_proposed);
@@ -414,7 +423,14 @@ double mvnSampler::sLogKernel(arma::uword b,
     cov_comb_inv
   );
   
+  // The S ~ S_loc + InvGamma(rho, theta) prior is summed over the free
+  // columns only. A column with its scale fixed at 1 = S_loc sits where
+  // that density is undefined (log(0) and theta / 0 would make the kernel,
+  // and the acceptance probability of the whole batch, NaN).
   for(uword p = 0; p < P; p++) {
+    if(hasUnitScale(p)) {
+      continue;
+    }
     score +=  -((rho + 1) * std::log(S_b(p) - S_loc) + theta / (S_b(p) - S_loc));
   }
   return score;
@@ -485,8 +501,15 @@ void mvnSampler::batchScaleMetropolis() {
     next = false;
     acceptance_prob = 0.0, proposed_model_score = 0.0, current_model_score = 0.0;
     proposed_cov_comb.zeros();
+
+    // A column with its scale fixed at 1 (see unit_scale_cols) is never
+    // proposed, so it keeps its current value.
+    S_proposed = S.col(b);
     
     for(uword p = 0; p < P; p++) {
+      if(hasUnitScale(p)) {
+        continue;
+      }
       if((S(p, b) - S_loc) * S_proposal_window < 0.0){ 
         Rcpp::stop("\n\nCurent batch scale equals S_loc");
       }
