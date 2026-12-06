@@ -9,7 +9,7 @@
 # still accessed with mcmc_out$mu, a chain list with mcmc_lst[[i]]) - the
 # class only replaces the console's default behaviour of dumping every
 # sampled array when a fit is printed, mclust/stanfit-style. See
-# vignette("batchmix_workflow") for the full return-value shape.
+# ?fitBatchMix and ?runBatchMix for the full return-value shape.
 
 # Mean acceptance rate per parameter family (Mu, Sigma/R/sigma, m, S, nu,
 # gamma, eta, gp_hyperparameter - see collectAcceptanceRates()), collapsing
