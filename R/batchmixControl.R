@@ -57,6 +57,12 @@
 #' concentration's Metropolis-Hastings update; only used if
 #' \code{sample_s_scale} is \code{TRUE} (see
 #' \code{\link{batchSemiSupervisedMixtureModel}}).
+#' @param gp_sampler Update of the batch-weight logits when
+#' \code{batch_weight_prior} is \code{"gp"}: \code{"rw"} (the default), a
+#' block random-walk Metropolis-Hastings step per class with proposal window
+#' \code{eta_proposal_window}; or \code{"ess"}, elliptical slice sampling
+#' (Murray, Adams and MacKay, 2010), which has no step size and is not
+#' auto-tuned. Predicting a new batch always uses the random walk.
 #' @param auto_tune Logical; if \code{TRUE} (the default), every proposal
 #' window above is adapted during the first \code{n_burn} iterations via
 #' Robbins-Monro diminishing adaptation, instead of staying fixed at the
@@ -88,7 +94,9 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
                             gp_hyperparameter_proposal_window = 0.1,
                             s_scale_proposal_window = 0.1,
                             auto_tune = TRUE,
-                            n_burn = NULL) {
+                            n_burn = NULL,
+                            gp_sampler = c("rw", "ess")) {
+  gp_sampler <- match.arg(gp_sampler)
   control <- list(
     mu_proposal_window = mu_proposal_window,
     cov_proposal_window = cov_proposal_window,
@@ -102,10 +110,11 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
     gp_hyperparameter_proposal_window = gp_hyperparameter_proposal_window,
     s_scale_proposal_window = s_scale_proposal_window,
     auto_tune = auto_tune,
-    n_burn = n_burn
+    n_burn = n_burn,
+    gp_sampler = gp_sampler
   )
 
-  window_fields <- setdiff(names(control), c("auto_tune", "n_burn"))
+  window_fields <- setdiff(names(control), c("auto_tune", "n_burn", "gp_sampler"))
   for (field in window_fields) {
     value <- control[[field]]
     if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || value <= 0) {

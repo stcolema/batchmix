@@ -18,7 +18,8 @@ batchmixControl(
   gp_hyperparameter_proposal_window = 0.1,
   s_scale_proposal_window = 0.1,
   auto_tune = TRUE,
-  n_burn = NULL
+  n_burn = NULL,
+  gp_sampler = c("rw", "ess")
 )
 
 \method{print}{batchmix_control}(x, ...)
@@ -73,6 +74,13 @@ hyperparameter update; only used if \code{batch_weight_prior} is
 concentration's Metropolis-Hastings update; only used if
 \code{sample_s_scale} is \code{TRUE} (see
 \code{\link{batchSemiSupervisedMixtureModel}}).}
+
+\item{gp_sampler}{Update of the batch-weight logits when
+\code{batch_weight_prior} is \code{"gp"}: \code{"rw"} (the default), a
+block random-walk Metropolis-Hastings step per class with proposal window
+\code{eta_proposal_window}; or \code{"ess"}, elliptical slice sampling
+(Murray, Adams and MacKay, 2010), which has no step size and is not
+auto-tuned. Predicting a new batch always uses the random walk.}
 
 \item{auto_tune}{Logical; if \code{TRUE} (the default), every proposal
 window above is adapted during the first \code{n_burn} iterations via

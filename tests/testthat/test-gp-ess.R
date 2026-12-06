@@ -32,3 +32,21 @@ test_that("ESS matches the exact posterior of a two-batch, two-class Wiener mode
   expect_lt(max(abs(rowMeans(d) - m)), 0.03)
   expect_lt(max(abs(apply(d, 1, sd) / s - 1)), 0.03)
 })
+
+test_that("batchmixControl validates gp_sampler and fits run with ESS", {
+  expect_identical(batchmixControl()$gp_sampler, "rw")
+  expect_identical(batchmixControl(gp_sampler = "ess")$gp_sampler, "ess")
+  expect_error(batchmixControl(gp_sampler = "mh"))
+  set.seed(5)
+  B <- 4; n <- 30
+  batch <- rep(seq_len(B), each = n)
+  cl <- rbinom(B * n, 1, 0.3 + 0.1 * batch / B)
+  X <- cbind(rnorm(B * n, 3 * cl), rnorm(B * n, -2 * cl))
+  fit <- fitBatchMix(X, n_chains = 2, n_iter = 400, thin = 2, batch_vec = batch, type = "MVN",
+                     K_max = 2, batch_weight_prior = "gp", batch_coordinates = seq_len(B),
+                     control = batchmixControl(gp_sampler = "ess"), verbose = FALSE)
+  w <- fit[[1]]$w_batch
+  expect_true(all(is.finite(w)))
+  expect_equal(apply(w, c(1, 3), sum), array(1, dim(w)[c(1, 3)]), tolerance = 1e-8)
+  expect_identical(fit[[1]]$gp_sampler, "ess")
+})

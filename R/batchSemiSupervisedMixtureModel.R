@@ -427,6 +427,7 @@ batchSemiSupervisedMixtureModel <- function(X,
     gp_length_scale = gp_length_scale,
     gp_kernel_type = gp_kernel_type,
     eta_proposal_window = eta_proposal_window,
+    gp_use_ess = identical(control$gp_sampler, "ess"),
     sample_gp_hyperparameters = sample_gp_hyperparameters,
     gp_hyperparameter_proposal_window = gp_hyperparameter_proposal_window,
     pp_tau2_shape = pp_tau2_shape,
@@ -629,6 +630,9 @@ batchSemiSupervisedMixtureModel <- function(X,
   mcmc_output$gp_coordinate_origin <- gp_coordinate_origin
   mcmc_output$gp_coordinate_scale <- gp_coordinate_scale
   mcmc_output$eta_proposal_window <- eta_proposal_window
+  # Recorded only when it is not the default, so default fits keep their output unchanged
+  # (the golden fixtures pin the output names); continueChain() reads it back.
+  if (identical(control$gp_sampler, "ess")) mcmc_output$gp_sampler <- "ess"
   mcmc_output$sample_gp_hyperparameters <- sample_gp_hyperparameters
   mcmc_output$gp_hyperparameter_proposal_window <- gp_hyperparameter_proposal_window
   mcmc_output$pp_tau2_shape <- pp_tau2_shape

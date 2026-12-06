@@ -148,9 +148,19 @@ round(data.frame(
 ), 2)
 ```
 
+```{r gpEss}
+# The same GP fit with elliptical slice sampling for the batch-weight logits
+# (batchmixControl(gp_sampler = "ess")); only the sampler differs.
+gp_ess_fit <- fit_weights(
+  "gp", batch_coordinates = time, sample_gp_hyperparameters = TRUE,
+  control = batchmixControl(gp_sampler = "ess")
+)
+```
+
 ```{r convergenceValues, include = FALSE}
 rhat_pp <- max(weight_rhat(fits$partial_pooling))
 rhat_gp <- max(weight_rhat(fits$gp))
+rhat_gp_ess <- max(weight_rhat(gp_ess_fit))
 rhat_gp_lik <- attr(fits$gp, "convergence")$rhat
 ```
 
@@ -160,12 +170,24 @@ above the 1.01 threshold, so a published analysis would run longer. The GP's
 likelihood $\hat{R}$ of `r sprintf("%.2f", rhat_gp_lik)` would pass a casual check,
 yet its per-batch proportions reach `r round(rhat_gp, 2)`: the chains
 disagree about the very quantities the model exists to estimate. The GP
-couples each batch's proportion to its neighbours', and its sampler moves
-through that correlated space slowly; in our runs, 20,000 iterations still
-left $\hat{R}$ above 1.5. Treat GP estimates as
-unconverged until their per-batch $\hat{R}$ is close to 1, and fall back on
-partial pooling if a run of practical length does not get there. The rest of
-this vignette shows the GP for comparison but draws conclusions from the
+couples each batch's proportion to its neighbours', and the default
+random-walk update moves through that correlated space slowly.
+
+Elliptical slice sampling (Murray, Adams and MacKay, 2010) proposes along an
+ellipse built from the GP prior itself, so it needs no step size.
+`batchmixControl(gp_sampler = "ess")` switches the update to it. On this fit
+it lowers the largest per-batch $\hat{R}$ to `r round(rhat_gp_ess, 2)`, an
+improvement that does not reach convergence: it is a better sampler, not a
+cure. In a benchmark with the labels held fixed (18 settings, three seeds;
+`inst/experiments/`) it gave the higher median effective sample size per
+second in 17 settings, by a median factor of about 3 for the Matern and
+`"rw1"` kernels and 1.5 for `"rw2"`, the smoothest kernel. The gain shrinks to
+about 1.1 to 1.5 with 30 batches of 500 items, where both samplers return only
+a handful of effective draws; in only 2 of the 18 settings did both samplers
+reach 100, so read the factors as indicative, not precise. Treat GP estimates as unconverged until their
+per-batch $\hat{R}$ is close to 1, and fall back on partial pooling if a run
+of practical length does not get there. The rest of this vignette shows the GP
+(with the default sampler) for comparison but draws conclusions from the
 other two models only.
 
 ## 3. Estimated proportions

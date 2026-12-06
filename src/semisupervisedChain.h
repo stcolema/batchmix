@@ -55,6 +55,7 @@ struct ChainSettings {
   double gp_tau2, gp_length_scale;
   arma::uword gp_kernel_type;
   double eta_proposal_window;
+  bool gp_use_ess;
   bool sample_gp_hyperparameters;
   double gp_hyperparameter_proposal_window,
     pp_tau2_shape,
@@ -84,6 +85,7 @@ struct ChainSettings {
     gp_length_scale(Rcpp::as<double>(settings["gp_length_scale"])),
     gp_kernel_type(Rcpp::as<arma::uword>(settings["gp_kernel_type"])),
     eta_proposal_window(Rcpp::as<double>(settings["eta_proposal_window"])),
+    gp_use_ess(settings.containsElementNamed("gp_use_ess") && Rcpp::as<bool>(settings["gp_use_ess"])),
     sample_gp_hyperparameters(Rcpp::as<bool>(settings["sample_gp_hyperparameters"])),
     gp_hyperparameter_proposal_window(Rcpp::as<double>(settings["gp_hyperparameter_proposal_window"])),
     pp_tau2_shape(Rcpp::as<double>(settings["pp_tau2_shape"])),
@@ -253,6 +255,7 @@ Rcpp::List runSemisupervisedChain(
     cs.gp_hyperparameter_proposal_window, cs.pp_tau2_shape, cs.pp_tau2_rate,
     cs.pp_mu_prior_sd, cs.gp_kernel_type
   );
+  s.gp_use_ess = cs.gp_use_ess && cs.weight_prior_type == 2;
 
   arma::umat class_record(n_saved, N, arma::fill::zeros);
 
@@ -349,7 +352,8 @@ Rcpp::List runSemisupervisedChain(
         s.gamma_proposal_window = robbinsMonroUpdate(s.gamma_proposal_window, arma::mean(arma::conv_to<arma::vec>::from(arma::vectorise(s.gamma_count - prev_gamma_count))), 0.234, n_adapt);
       }
       if(cs.weight_prior_type > 0 && K > 1) {
-        s.eta_proposal_window = robbinsMonroUpdate(s.eta_proposal_window, arma::mean(arma::conv_to<arma::vec>::from(s.eta_count - prev_eta_count)) / s.eta_moves_per_sweep, 0.234, n_adapt);
+        // ESS has no step size and does not count acceptances: leave the window alone.
+        if(!s.gp_use_ess) s.eta_proposal_window = robbinsMonroUpdate(s.eta_proposal_window, arma::mean(arma::conv_to<arma::vec>::from(s.eta_count - prev_eta_count)) / s.eta_moves_per_sweep, 0.234, n_adapt);
         if(cs.weight_prior_type == 2 && cs.sample_gp_hyperparameters) {
           double gp_hyper_rate = (double) (s.gp_hyperparameter_count - prev_gp_hyperparameter_count);
           s.gp_hyperparameter_proposal_window = robbinsMonroUpdate(s.gp_hyperparameter_proposal_window, gp_hyper_rate, 0.234, n_adapt);

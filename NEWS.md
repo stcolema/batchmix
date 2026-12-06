@@ -19,6 +19,14 @@
     correlations with posterior intervals, and shows the bias from treating censored values as observed.
 * The table of names shared with `mdir` has moved from `batchmix_workflow` to the README.
 
+## New
+
+* `batchmixControl(gp_sampler = "ess")` updates the Gaussian-process batch-weight logits by elliptical slice
+  sampling (Murray, Adams and MacKay, 2010) instead of the block random walk. The default stays `"rw"`. On a
+  benchmark with labels held fixed (`inst/experiments/gp_ess_benchmark_v3_20261206_2231.R`, 18 settings, 3 seeds)
+  ESS had the higher median effective sample size per second in 17 settings, by a median factor of about 3 for the
+  Matern and `rw1` kernels and 1.5 for `rw2`. It has no step size, so `eta_proposal_window` is not tuned or used.
+
 ## Fixes
 
 * `plotLikelihoods()` gains `burn`, which drops the burn-in iterations so the y-axis shows the variation that

@@ -151,7 +151,8 @@ continueChain <- function(mcmc_output,
     s_scale_proposal_window = tuned("s_scale_proposal_window")
   )
   windows <- windows[!vapply(windows, is.null, logical(1))]
-  resumed_control <- do.call(batchmixControl, c(windows, list(auto_tune = FALSE)))
+  resumed_control <- do.call(batchmixControl, c(windows, list(auto_tune = FALSE,
+    gp_sampler = mcmc_output$gp_sampler %||% "rw")))
 
   batch_coordinates <- mcmc_output$batch_coordinates
   if (length(batch_coordinates) == 0) batch_coordinates <- NULL

@@ -1,4 +1,4 @@
-# Benchmark v2: elliptical slice sampling (ESS) vs the prior-preconditioned
+# Benchmark v3 (clean rebuild; v2 may have used stale objects after the merge): elliptical slice sampling (ESS) vs the prior-preconditioned
 # block random walk (RW) for the GP batch-weight logits, labels held fixed,
 # run on the merged (refactored) sampler. Three independent seeds, one per
 # worker. Metric: bulk ESS (posterior::ess_bulk) of d_b = eta_{b,1} - eta_{b,2},
@@ -41,5 +41,5 @@ one_seed <- function(s) {
   do.call(rbind, res)
 }
 res <- do.call(rbind, mclapply(1:3, one_seed, mc.cores = 3))
-write.csv(res, "gp_ess_benchmark_v2_20261206_2201_results.csv", row.names = FALSE)
+write.csv(res, "gp_ess_benchmark_v3_20261206_2231_results.csv", row.names = FALSE)
 cat("DONE\n")
