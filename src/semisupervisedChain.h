@@ -133,8 +133,10 @@ public:
 };
 
 // MVT: as MVN, plus each cluster's degrees of freedom. Its window is also
-// reciprocal; the target acceptance rate is 0.44, the optimum for a
-// one-dimensional update (Roberts and Rosenthal, 2001).
+// reciprocal. The 0.44 target is the rate usually cited for one-dimensional
+// Gaussian random-walk Metropolis (Roberts and Rosenthal, 2001, Statist.
+// Sci. 16:351-367); this proposal is not a Gaussian random walk, so here it
+// is a heuristic target rather than a derived optimum.
 class MVTChainExtras : public MVNChainExtras {
 public:
   arma::vec initial_df;
