@@ -683,12 +683,14 @@ partialPoolingWeightChain <- function(labels, batch_vec, K, B, n_iter, mu, tau2,
 #' @param sample_hyperparameters Update \code{tau2} and \code{length_scale}
 #' by Metropolis-Hastings, so that they follow their hyperpriors.
 #' @param hyper_pw Proposal window of that update.
+#' @param use_ess Update the logits by elliptical slice sampling instead of the
+#' block random walk.
 #' @return A list with the \code{eta} trace (B x K x n_iter),
 #' \code{eta_count}, the traces of the hyperparameters and the shape and rate
 #' of their priors.
 #' @keywords internal
-gpWeightChain <- function(K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters = FALSE, hyper_pw = 0.1) {
-    .Call('_batchmix_gpWeightChain', PACKAGE = 'batchmix', K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters, hyper_pw)
+gpWeightChain <- function(K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters = FALSE, hyper_pw = 0.1, use_ess = FALSE) {
+    .Call('_batchmix_gpWeightChain', PACKAGE = 'batchmix', K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters, hyper_pw, use_ess)
 }
 
 #' @title Prior-only chain for the plain MVN and MVT samplers (internal)
@@ -735,6 +737,22 @@ priorOnlyChain <- function(type, X, K, B, labels, batch_vec, n_iter, mu_pw, cov_
 #' @keywords internal
 priorOnlyInteractionChain <- function(type, P, K, B, n_iter, gamma_pw, a_gamma, b_gamma) {
     .Call('_batchmix_priorOnlyInteractionChain', PACKAGE = 'batchmix', type, P, K, B, n_iter, gamma_pw, a_gamma, b_gamma)
+}
+
+#' @title GP batch-weight chain with data, for benchmarking (internal)
+#' @description Runs \code{updateWeights()} for the GP batch-weight prior with
+#' the cluster labels held fixed, so the logits' conditional posterior given
+#' the labels is the target. Used to compare the block random walk with
+#' elliptical slice sampling.
+#' @param labels,batch_vec 0-indexed cluster and batch labels of the items.
+#' @param K,B,n_iter,coords,kernel_type,tau2,length_scale,level_sd,eta_pw
+#' As in \code{gpWeightChain()}.
+#' @param use_ess Use elliptical slice sampling.
+#' @return A list with the \code{eta} trace (B x K x n_iter) and
+#' \code{eta_count}.
+#' @keywords internal
+gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess) {
+    .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess)
 }
 
 #' @title Sample semi-supervised MVN Mixture model

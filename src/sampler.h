@@ -270,6 +270,11 @@ public:
     pp_mu_prior_sd = 10.0;
   arma::vec batch_coordinates, pp_mu, pp_tau2, gp_beta;
   arma::mat gp_cov, gp_chol, w_batch, eta_logit;
+  // Use elliptical slice sampling (Murray, Adams & MacKay, 2010) rather than
+  // the prior-preconditioned block random walk for the GP logits. Not used in
+  // predict_mode, where a single conditional entry moves. ESS has no step
+  // size and always moves, so it leaves eta_count untouched.
+  bool gp_use_ess = false;
   arma::uvec eta_count;
   // Number of Metropolis moves that each increment of eta_count(j) is spread
   // over per sweep: B when the partial-pooling update proposes each batch's

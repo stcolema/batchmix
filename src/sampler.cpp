@@ -609,6 +609,36 @@ void sampler::updateGPWeights() {
 
   for(uword k = 0; k < K; k++) {
 
+    if(gp_use_ess && !predict_mode) {
+      // Elliptical slice sampling of class k's logits given the others. The
+      // prior is exactly N(gp_beta(k) 1, Sigma), so the acceptance test uses
+      // the likelihood alone and there is no step size to tune.
+      mat eta_try = eta_logit;
+      auto loglik = [&](const vec& col) {
+        eta_try.col(k) = col;
+        return softmaxLogLik(eta_try, count_bk, N_b_d);
+      };
+      vec centre = gp_beta(k) * ones_B;
+      vec f = eta_logit.col(k) - centre;
+      vec nu = L * randn<vec>(B);
+      double log_y = loglik(eta_logit.col(k)) + std::log(randu());
+      double theta = 2.0 * M_PI * randu();
+      double theta_min = theta - 2.0 * M_PI, theta_max = theta;
+      for(uword shrink = 0; shrink < 200; shrink++) {
+        vec f_new = f * std::cos(theta) + nu * std::sin(theta);
+        vec col_new = centre + f_new;
+        if(loglik(col_new) > log_y) {
+          eta_logit.col(k) = col_new;
+          break;
+        }
+        if(theta < 0.0) theta_min = theta; else theta_max = theta;
+        theta = theta_min + (theta_max - theta_min) * randu();
+      }
+      // If the bracket collapses without acceptance (numerically only), the
+      // state stays put, which leaves the target invariant.
+      continue;
+    }
+
     current_col = eta_logit.col(k);
     eta_proposed = current_col;
     if(predict_mode) {

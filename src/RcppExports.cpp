@@ -548,8 +548,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // gpWeightChain
-Rcpp::List gpWeightChain(arma::uword K, arma::uword B, arma::uword n_iter, arma::vec coords, arma::uword kernel_type, double tau2, double length_scale, double level_sd, double eta_pw, bool sample_hyperparameters, double hyper_pw);
-RcppExport SEXP _batchmix_gpWeightChain(SEXP KSEXP, SEXP BSEXP, SEXP n_iterSEXP, SEXP coordsSEXP, SEXP kernel_typeSEXP, SEXP tau2SEXP, SEXP length_scaleSEXP, SEXP level_sdSEXP, SEXP eta_pwSEXP, SEXP sample_hyperparametersSEXP, SEXP hyper_pwSEXP) {
+Rcpp::List gpWeightChain(arma::uword K, arma::uword B, arma::uword n_iter, arma::vec coords, arma::uword kernel_type, double tau2, double length_scale, double level_sd, double eta_pw, bool sample_hyperparameters, double hyper_pw, bool use_ess);
+RcppExport SEXP _batchmix_gpWeightChain(SEXP KSEXP, SEXP BSEXP, SEXP n_iterSEXP, SEXP coordsSEXP, SEXP kernel_typeSEXP, SEXP tau2SEXP, SEXP length_scaleSEXP, SEXP level_sdSEXP, SEXP eta_pwSEXP, SEXP sample_hyperparametersSEXP, SEXP hyper_pwSEXP, SEXP use_essSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -564,7 +564,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type eta_pw(eta_pwSEXP);
     Rcpp::traits::input_parameter< bool >::type sample_hyperparameters(sample_hyperparametersSEXP);
     Rcpp::traits::input_parameter< double >::type hyper_pw(hyper_pwSEXP);
-    rcpp_result_gen = Rcpp::wrap(gpWeightChain(K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters, hyper_pw));
+    Rcpp::traits::input_parameter< bool >::type use_ess(use_essSEXP);
+    rcpp_result_gen = Rcpp::wrap(gpWeightChain(K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters, hyper_pw, use_ess));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -613,6 +614,28 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type a_gamma(a_gammaSEXP);
     Rcpp::traits::input_parameter< double >::type b_gamma(b_gammaSEXP);
     rcpp_result_gen = Rcpp::wrap(priorOnlyInteractionChain(type, P, K, B, n_iter, gamma_pw, a_gamma, b_gamma));
+    return rcpp_result_gen;
+END_RCPP
+}
+// gpWeightChainData
+Rcpp::List gpWeightChainData(arma::uvec labels, arma::uvec batch_vec, arma::uword K, arma::uword B, arma::uword n_iter, arma::vec coords, arma::uword kernel_type, double tau2, double length_scale, double level_sd, double eta_pw, bool use_ess);
+RcppExport SEXP _batchmix_gpWeightChainData(SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP KSEXP, SEXP BSEXP, SEXP n_iterSEXP, SEXP coordsSEXP, SEXP kernel_typeSEXP, SEXP tau2SEXP, SEXP length_scaleSEXP, SEXP level_sdSEXP, SEXP eta_pwSEXP, SEXP use_essSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::uvec >::type labels(labelsSEXP);
+    Rcpp::traits::input_parameter< arma::uvec >::type batch_vec(batch_vecSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type K(KSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type B(BSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type n_iter(n_iterSEXP);
+    Rcpp::traits::input_parameter< arma::vec >::type coords(coordsSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type kernel_type(kernel_typeSEXP);
+    Rcpp::traits::input_parameter< double >::type tau2(tau2SEXP);
+    Rcpp::traits::input_parameter< double >::type length_scale(length_scaleSEXP);
+    Rcpp::traits::input_parameter< double >::type level_sd(level_sdSEXP);
+    Rcpp::traits::input_parameter< double >::type eta_pw(eta_pwSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_ess(use_essSEXP);
+    rcpp_result_gen = Rcpp::wrap(gpWeightChainData(labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -872,9 +895,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_batchmix_predictNewBatchMVT", (DL_FUNC) &_batchmix_predictNewBatchMVT, 41},
     {"_batchmix_priorOnlyLKJChain", (DL_FUNC) &_batchmix_priorOnlyLKJChain, 12},
     {"_batchmix_partialPoolingWeightChain", (DL_FUNC) &_batchmix_partialPoolingWeightChain, 8},
-    {"_batchmix_gpWeightChain", (DL_FUNC) &_batchmix_gpWeightChain, 11},
+    {"_batchmix_gpWeightChain", (DL_FUNC) &_batchmix_gpWeightChain, 12},
     {"_batchmix_priorOnlyChain", (DL_FUNC) &_batchmix_priorOnlyChain, 20},
     {"_batchmix_priorOnlyInteractionChain", (DL_FUNC) &_batchmix_priorOnlyInteractionChain, 8},
+    {"_batchmix_gpWeightChainData", (DL_FUNC) &_batchmix_gpWeightChainData, 12},
     {"_batchmix_sampleSemisupervisedMVN", (DL_FUNC) &_batchmix_sampleSemisupervisedMVN, 46},
     {"_batchmix_sampleSemisupervisedMVNMixed", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNMixed, 42},
     {"_batchmix_sampleSemisupervisedMVNSeparationStrategy", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNSeparationStrategy, 48},

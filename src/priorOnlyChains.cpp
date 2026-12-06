@@ -222,6 +222,8 @@ Rcpp::List partialPoolingWeightChain(
 //' @param sample_hyperparameters Update \code{tau2} and \code{length_scale}
 //' by Metropolis-Hastings, so that they follow their hyperpriors.
 //' @param hyper_pw Proposal window of that update.
+//' @param use_ess Update the logits by elliptical slice sampling instead of the
+//' block random walk.
 //' @return A list with the \code{eta} trace (B x K x n_iter),
 //' \code{eta_count}, the traces of the hyperparameters and the shape and rate
 //' of their priors.
@@ -238,7 +240,8 @@ Rcpp::List gpWeightChain(
   double level_sd,
   double eta_pw,
   bool sample_hyperparameters = false,
-  double hyper_pw = 0.1
+  double hyper_pw = 0.1,
+  bool use_ess = false
 ) {
   // The sampler's constructor needs at least one item; two dummy items are
   // dropped again below so that no batch carries any data.
@@ -251,6 +254,7 @@ Rcpp::List gpWeightChain(
     concentration, X, fixed, 0.01, 3.0, 1.0, false, 1.0);
   s.initialiseBatchWeightPrior(2, coords, tau2, length_scale,
     eta_pw, sample_hyperparameters, hyper_pw, 2.0, 1.0, level_sd, kernel_type);
+  s.gp_use_ess = use_ess;
   s.labels = arma::zeros<arma::uvec>(0);
   s.batch_vec = arma::zeros<arma::uvec>(0);
   s.N_b = arma::zeros<arma::uvec>(B);
@@ -494,5 +498,54 @@ Rcpp::List priorOnlyInteractionChain(
     Rcpp::Named("gamma_ss") = ss_trace,
     Rcpp::Named("gamma") = gamma_trace,
     Rcpp::Named("gamma_count") = conv_to<vec>::from(s.gamma_count)
+  );
+}
+
+//' @title GP batch-weight chain with data, for benchmarking (internal)
+//' @description Runs \code{updateWeights()} for the GP batch-weight prior with
+//' the cluster labels held fixed, so the logits' conditional posterior given
+//' the labels is the target. Used to compare the block random walk with
+//' elliptical slice sampling.
+//' @param labels,batch_vec 0-indexed cluster and batch labels of the items.
+//' @param K,B,n_iter,coords,kernel_type,tau2,length_scale,level_sd,eta_pw
+//' As in \code{gpWeightChain()}.
+//' @param use_ess Use elliptical slice sampling.
+//' @return A list with the \code{eta} trace (B x K x n_iter) and
+//' \code{eta_count}.
+//' @keywords internal
+// [[Rcpp::export]]
+Rcpp::List gpWeightChainData(
+  arma::uvec labels,
+  arma::uvec batch_vec,
+  arma::uword K,
+  arma::uword B,
+  arma::uword n_iter,
+  arma::vec coords,
+  arma::uword kernel_type,
+  double tau2,
+  double length_scale,
+  double level_sd,
+  double eta_pw,
+  bool use_ess
+) {
+  uword N = labels.n_elem;
+  arma::mat X = arma::randn<arma::mat>(N, 2);
+  uvec fixed(N, fill::zeros);
+  vec concentration = ones<vec>(K);
+
+  priorOnlyLKJSampler s(K, B, 0.3, 1.0, 5.0, 0.3, 5.0, labels, batch_vec,
+    concentration, X, fixed, 0.01, 3.0, 1.0, false, 1.0);
+  s.initialiseBatchWeightPrior(2, coords, tau2, length_scale,
+    eta_pw, false, 0.1, 2.0, 1.0, level_sd, kernel_type);
+  s.gp_use_ess = use_ess;
+
+  cube eta_trace(B, K, n_iter);
+  for(uword it = 0; it < n_iter; it++) {
+    s.updateWeights();
+    eta_trace.slice(it) = s.eta_logit;
+  }
+  return Rcpp::List::create(
+    Rcpp::Named("eta") = eta_trace,
+    Rcpp::Named("eta_count") = conv_to<vec>::from(s.eta_count)
   );
 }
