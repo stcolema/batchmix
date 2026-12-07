@@ -306,6 +306,10 @@ The first two are non-stationary: the prior variance grows with the
 coordinate, there is no mean the weights revert to, and forecasts widen
 with distance from the data, which is appropriate for epidemic-type
 weights (e.g. seroprevalence) that need not return to any long-run level.
+For batches inside the observed span, a simulation with known labels
+(\code{inst/experiments/gp_kernel_paired_20261207_0700.R}) found
+\code{"matern32"} more accurate than \code{"rw1"} (4\% to 42\%
+lower RMSE of the proportions); forecasting beyond the data was not tested.
 Coordinates are rescaled to [0, 1] internally; a new batch in
 \code{predictNewBatch()} may not precede the earliest batch.}
 

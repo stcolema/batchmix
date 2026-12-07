@@ -25,6 +25,10 @@
   (`inst/experiments/partial_pooling_overfit_20261207_0600.R`) found that surplus components stay mostly empty at
   the default 10 and at 5, and that values of 2.5 or below stop emptying them. The default is unchanged. Under
   `"gp"` the same number is also the sd of the Matern intercepts and of the `rw1`/`rw2` level and slope.
+* Kernel comparison (`inst/experiments/gp_kernel_paired_20261207_0700.R`; known labels, sampled hyperparameters,
+  interpolation only): `matern32` had lower error in the proportions than `rw1` in all six scenario cells (4% to
+  42%, paired SEs below 0.001). The default kernel stays `"rw1"` because forecasting beyond the data and fits with
+  fixed hyperparameters were not compared; the vignette no longer claims `rw1` suits epidemics better.
 * `gp_sd_prior = "pc"` (with `gp_sd_upper`) in `fitBatchMix()`/`runBatchMix()` puts a penalised-complexity prior
   (Simpson et al., 2017), an exponential prior on the GP standard deviation with its base model at zero, in place of
   the default Inverse-Gamma prior on the variance. With no batch effect and 80 items per batch it roughly halved the

@@ -99,9 +99,18 @@ ggplot(raw_df, aes(X1, X2, colour = class, shape = class)) +
 
 The models differ only in `batch_weight_prior`. The GP takes the collection
 times through `batch_coordinates`; its default kernel, a random walk
-(`gp_kernel = "rw1"`), suits an epidemic because it does not pull the
-proportions back to a long-run level, and `sample_gp_hyperparameters = TRUE`
-estimates how quickly the proportions may change (`?runBatchMix`).
+(`gp_kernel = "rw1"`), has no long-run level to revert to, so a new batch
+beyond the data is forecast from the nearest batch with widening uncertainty.
+That is a reason to prefer it for forecasting, which I did not test. For
+batches inside the observed span it was not the more accurate choice: in a
+paired simulation with known labels and sampled hyperparameters (150
+datasets per cell; `inst/experiments/gp_kernel_paired_20261207_0700.R`) the
+stationary `"matern32"` kernel had lower error in the proportions than `"rw1"`
+in all six cells, by 4% to 42%, with standard errors of the paired differences
+below 0.001; `"rw2"` fell between them in most cells and was slightly better than `"matern32"` on the smooth truth with 20 items per batch. This is one design, and the differences
+are small beside the sampling error of the proportions themselves.
+`sample_gp_hyperparameters = TRUE` estimates how quickly the proportions may
+change (`?runBatchMix`).
 
 ```{r fit}
 n_iter <- 12000
