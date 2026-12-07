@@ -635,9 +635,9 @@ batchSemiSupervisedMixtureModel <- function(X,
   mcmc_output$gp_coordinate_origin <- gp_coordinate_origin
   mcmc_output$gp_coordinate_scale <- gp_coordinate_scale
   mcmc_output$eta_proposal_window <- eta_proposal_window
-  # Recorded only when it is not the default, so default fits keep their output unchanged
-  # (the golden fixtures pin the output names); continueChain() reads it back.
-  if (identical(control$gp_sampler, "ess")) mcmc_output$gp_sampler <- "ess"
+  # Recorded for GP fits so that continueChain() resumes with the same sampler;
+  # a GP fit without the field was run before ESS existed, i.e. with the random walk.
+  if (identical(batch_weight_prior, "gp")) mcmc_output$gp_sampler <- control$gp_sampler
   # Likewise only when non-default, so that existing output is unchanged.
   if (gp_tau_pc_rate > 0) {
     mcmc_output$gp_sd_prior <- "pc"

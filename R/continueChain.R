@@ -152,6 +152,7 @@ continueChain <- function(mcmc_output,
   )
   windows <- windows[!vapply(windows, is.null, logical(1))]
   resumed_control <- do.call(batchmixControl, c(windows, list(auto_tune = FALSE,
+    # a fit without the field was run with the random walk (before ESS existed)
     gp_sampler = mcmc_output$gp_sampler %||% "rw")))
 
   batch_coordinates <- mcmc_output$batch_coordinates

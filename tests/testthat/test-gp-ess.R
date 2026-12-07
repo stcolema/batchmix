@@ -34,7 +34,8 @@ test_that("ESS matches the exact posterior of a two-batch, two-class Wiener mode
 })
 
 test_that("batchmixControl validates gp_sampler and fits run with ESS", {
-  expect_identical(batchmixControl()$gp_sampler, "rw")
+  expect_identical(batchmixControl()$gp_sampler, "ess")
+  expect_identical(batchmixControl(gp_sampler = "rw")$gp_sampler, "rw")
   expect_identical(batchmixControl(gp_sampler = "ess")$gp_sampler, "ess")
   expect_error(batchmixControl(gp_sampler = "mh"))
   set.seed(5)
@@ -49,4 +50,20 @@ test_that("batchmixControl validates gp_sampler and fits run with ESS", {
   expect_true(all(is.finite(w)))
   expect_equal(apply(w, c(1, 3), sum), array(1, dim(w)[c(1, 3)]), tolerance = 1e-8)
   expect_identical(fit[[1]]$gp_sampler, "ess")
+})
+
+test_that("ESS is the default for GP fits, recorded, and kept on continuation; rw is opt-in", {
+  set.seed(6)
+  B <- 4; n <- 25
+  batch <- rep(seq_len(B), each = n)
+  cl <- rbinom(B * n, 1, 0.3)
+  X <- cbind(rnorm(B * n, 3 * cl), rnorm(B * n, -2 * cl))
+  run <- function(...) fitBatchMix(X, n_chains = 1, n_iter = 200, thin = 2, batch_vec = batch,
+    type = "MVN", K_max = 2, batch_weight_prior = "gp", batch_coordinates = seq_len(B),
+    verbose = FALSE, ...)
+  expect_identical(run()[[1]]$gp_sampler, "ess")
+  expect_identical(run(control = batchmixControl(gp_sampler = "rw"))[[1]]$gp_sampler, "rw")
+  cont <- continueChain(run(control = batchmixControl(gp_sampler = "rw"))[[1]], X, fixed = rep(0L, nrow(X)), batch_vec = batch,
+                        n_iter = 100)
+  expect_identical(cont$gp_sampler, "rw")
 })
