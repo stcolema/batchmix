@@ -195,6 +195,26 @@ of practical length does not get there. The rest of this vignette shows the GP
 (with the default sampler) for comparison but draws conclusions from the
 other two models only.
 
+The GP also has a hyperprior question that convergence does not settle. By
+default the variance of the process has an Inverse-Gamma(2, rate) prior, which
+puts almost no mass on weak batch variation: for `"rw1"` the prior probability
+that the logit moves by an sd below 2 over the whole study is 5%. With no
+true batch effect the GP then hedges towards variation that is not there.
+`gp_sd_prior = "pc"` replaces it with a penalised-complexity prior (Simpson
+et al., 2017), an exponential prior on the standard deviation whose base model,
+no batch variation, sits at zero. `gp_sd_upper` sets the value that the sd
+exceeds with probability 0.05; the default is the 95% quantile of the default
+Inverse-Gamma prior, so only the lower tail changes. In a simulation with
+known labels (12 batches, 100 replicates per cell,
+`inst/experiments/gp_pc_prior_recovery_20261207_0430.R`) the root-mean-square
+error of the posterior-mean proportions with no batch effect and 80 items per
+batch fell from 0.040 to 0.019 (`"rw1"`), 0.028 to 0.019 (`"matern32"`)
+and 0.034 to 0.024 (`"rw2"`), and the 90% intervals narrowed by about 40%
+(`"rw1"`); complete pooling, which is exactly right in that case, has 0.013. With the
+epidemic and smooth truths the two priors were within about 0.004 of each
+other, though `"rw2"` covered the epidemic truth less often with the PC prior (0.82 against 0.86 at 20 items per batch; both below the nominal 0.90). This is evidence from one simulation design with known labels, not a
+general guarantee, so the Inverse-Gamma prior stays the default.
+
 ## 3. Estimated proportions
 
 ```{r proportions, fig.height = 3.2, fig.cap = "Proportion seropositive per batch: posterior means with 90% intervals (black) and the truth (orange circles). The GP panel is from unconverged chains."}
@@ -360,6 +380,9 @@ which has nothing to pool.
 - The GP prior encodes an ordering, but on these data its sampler did not
   converge in a practical run length. Use it only when its per-batch
   $\hat{R}$ is close to 1.
+- If you expect little batch variation, `gp_sd_prior = "pc"` stops the GP
+  hedging towards variation that is not there; with strong variation it
+  made little difference in simulation.
 - Detect a wrong weight prior with a per-batch predictive check built from
   observable quantities, and with `loo`.
 - Under partial pooling the Dirichlet `alpha` is unused. Surplus components
