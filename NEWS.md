@@ -21,6 +21,12 @@
 
 ## New
 
+* `gp_sd_prior = "pc"` (with `gp_sd_upper`) in `fitBatchMix()`/`runBatchMix()` puts a penalised-complexity prior
+  (Simpson et al., 2017), an exponential prior on the GP standard deviation with its base model at zero, in place of
+  the default Inverse-Gamma prior on the variance. With no batch effect and 80 items per batch it roughly halved the
+  RMSE of the `rw1` proportions in simulation (0.040 to 0.019; `inst/experiments/gp_pc_prior_recovery_20261207_0430.R`)
+  and gave similar results to the default when the batch effect was real. SBC showed no clear miscalibration. The
+  Inverse-Gamma prior remains the default.
 * `batchmixControl(gp_sampler = "ess")` updates the Gaussian-process batch-weight logits by elliptical slice
   sampling (Murray, Adams and MacKay, 2010) instead of the block random walk. The default stays `"rw"`. On a
   benchmark with labels held fixed (`inst/experiments/gp_ess_benchmark_v3_20261206_2231.R`, 18 settings, 3 seeds)

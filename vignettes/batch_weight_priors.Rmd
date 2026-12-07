@@ -213,7 +213,12 @@ and 0.034 to 0.024 (`"rw2"`), and the 90% intervals narrowed by about 40%
 (`"rw1"`); complete pooling, which is exactly right in that case, has 0.013. With the
 epidemic and smooth truths the two priors were within about 0.004 of each
 other, though `"rw2"` covered the epidemic truth less often with the PC prior (0.82 against 0.86 at 20 items per batch; both below the nominal 0.90). This is evidence from one simulation design with known labels, not a
-general guarantee, so the Inverse-Gamma prior stays the default.
+general guarantee, so the Inverse-Gamma prior stays the default. Simulation-based
+calibration with the PC prior (250 replicates in each of six cells; the
+`gp_sbc4_pc_*` files in `inst/experiments/`) showed no clear miscalibration:
+the smallest p-value for the sd was 0.05 (`"rw2"`, 100 items per batch), and the
+smallest of the eight per-batch p-values in any cell was 0.03, which is
+unremarkable for a minimum of eight.
 
 ## 3. Estimated proportions
 
