@@ -19,7 +19,7 @@ batchmixControl(
   s_scale_proposal_window = 0.1,
   auto_tune = TRUE,
   n_burn = NULL,
-  gp_sampler = c("ess", "rw", "pg")
+  gp_sampler = c("auto", "ess", "rw", "pg")
 )
 
 \method{print}{batchmix_control}(x, ...)
@@ -76,15 +76,17 @@ concentration's Metropolis-Hastings update; only used if
 \code{\link{batchSemiSupervisedMixtureModel}}).}
 
 \item{gp_sampler}{Update of the batch-weight logits when
-\code{batch_weight_prior} is \code{"gp"}: \code{"ess"} (the default),
-elliptical slice sampling (Murray, Adams and MacKay, 2010), which has no
-step size and is not auto-tuned (for the \code{"rw1"} and \code{"rw2"}
-kernels the diffuse level and slope are updated separately from the rest of
-the process); or \code{"rw"}, a block random-walk Metropolis-Hastings step per
-class with proposal window \code{eta_proposal_window}; or \code{"pg"}, for
-two classes only (\code{K_max = 2}), an exact Gaussian update of the logit
-difference given Polya-gamma auxiliary variables (Polson, Scott and Windle,
-2013). Predicting a new batch always uses the random walk.}
+\code{batch_weight_prior} is \code{"gp"}: \code{"auto"} (the default),
+\code{"pg"} for two classes (\code{K_max = 2}) and \code{"ess"} otherwise;
+\code{"ess"}, elliptical slice sampling (Murray, Adams and MacKay, 2010),
+which has no step size and is not auto-tuned (for the \code{"rw1"} and
+\code{"rw2"} kernels the diffuse level and slope are updated separately from
+the rest of the process); \code{"pg"}, for two classes only, an exact
+Gaussian update of the logit difference given Polya-gamma auxiliary
+variables (Polson, Scott and Windle, 2013); or \code{"rw"}, a block
+random-walk Metropolis-Hastings step per class with proposal window
+\code{eta_proposal_window}. Predicting a new batch always uses the random
+walk. The sampler used is recorded on the fit.}
 
 \item{auto_tune}{Logical; if \code{TRUE} (the default), every proposal
 window above is adapted during the first \code{n_burn} iterations via

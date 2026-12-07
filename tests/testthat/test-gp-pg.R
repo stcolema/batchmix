@@ -63,3 +63,14 @@ test_that("gp_sampler = 'pg' needs two classes and runs end to end", {
                            type = "MVN", K_max = 3, batch_weight_prior = "gp", batch_coordinates = seq_len(B),
                            control = batchmixControl(gp_sampler = "pg"), verbose = FALSE), "two classes")
 })
+
+test_that("the default sampler is Polya-gamma for two classes and ESS for more", {
+  set.seed(8)
+  B <- 3; n <- 30
+  batch <- rep(seq_len(B), each = n)
+  X <- cbind(rnorm(B * n), rnorm(B * n))
+  run <- function(K) fitBatchMix(X, n_chains = 1, n_iter = 60, thin = 1, batch_vec = batch, type = "MVN",
+    K_max = K, batch_weight_prior = "gp", batch_coordinates = seq_len(B), verbose = FALSE)
+  expect_identical(run(2)[[1]]$gp_sampler, "pg")
+  expect_identical(run(3)[[1]]$gp_sampler, "ess")
+})

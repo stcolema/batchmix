@@ -178,19 +178,34 @@ The global model has no per-batch proportions to check. Under partial
 pooling the largest per-batch $\hat{R}$ is `r round(rhat_pp, 2)`: close, but
 above the 1.01 threshold, so a published analysis would run longer. The GP's
 likelihood $\hat{R}$ of `r sprintf("%.2f", rhat_gp_lik)` would pass a casual check,
-yet its per-batch proportions reach `r round(rhat_gp, 2)`: an improvement on
-the random-walk update (`r round(rhat_gp_rw, 2)`), but still above the
-threshold. The GP couples each batch's proportion to its neighbours', and
-that correlated space is slow to move through.
+yet its per-batch proportions reach `r sprintf("%.3f", rhat_gp)`: an improvement on
+the random-walk update (`r sprintf("%.2f", rhat_gp_rw)`)`r if (rhat_gp > 1.01) ", but still above the threshold" else ", at the threshold"`.
+The GP couples each batch's proportion to its neighbours', and that correlated
+space is slow to move through.
 
-By default the GP updates the batch-weight logits by elliptical slice sampling
-(Murray, Adams and MacKay, 2010), which proposes along an ellipse built from the
-GP prior itself, so it needs no step size. For the `"rw1"` and `"rw2"` kernels
-it also updates their diffuse level and slope separately from the rest of the
-process, which the ellipse handles badly.
-`batchmixControl(gp_sampler = "rw")` restores the earlier block random-walk
-update. ESS is a better sampler, not a cure. In a benchmark with the labels held
-fixed (18 settings, three seeds; `inst/experiments/`) it gave the higher median
+By default (`gp_sampler = "auto"`) the GP updates the batch-weight logits
+exactly when there are two classes, as here: the likelihood depends only on the
+logit difference between the classes, which has a Gaussian conditional given
+Pólya-gamma auxiliary variables (Polson, Scott and Windle, 2013). With more
+classes it uses elliptical slice sampling (ESS; Murray, Adams and MacKay,
+2010), which proposes along an ellipse built from the GP prior itself, so it
+needs no step size; for the `"rw1"` and `"rw2"` kernels it updates their
+diffuse level and slope separately from the rest of the process, which the
+ellipse handles badly. `batchmixControl(gp_sampler = "rw")` restores the
+earlier block random-walk update. In a simulation with known labels, 12
+batches and 12 epidemics (`inst/experiments/gp_pg_mixing_20261207_0800.R`),
+the median minimum effective sample size of the batch proportions out of 6000
+draws was 324, 522 and 613 for the Pólya-gamma update against 54, 42 and 11
+for ESS (`"matern32"`, `"rw1"`, `"rw2"`). Simulation-based calibration of the
+Pólya-gamma update (`gp_sbc5_pg_*`, `gp_sbc7_pgseeds_*`) gave rank
+distributions like those of ESS on the same simulated data. Some cells at 100
+items per batch had small p-values (smallest 0.0014, for one of eight logit
+differences); ESS reproduced them on the same data, and the hyperparameter
+ranks were clean on fresh data. The logit differences' mean rank stayed near
+0.48 rather than 0.5, so a bias of that size is not excluded. Neither is a cure: the variance hyperparameter still mixes slowly (effective
+sample size about 15 to 22 of 6000). Against the random walk, ESS gave, in a
+benchmark with the labels held fixed (18 settings, three seeds;
+`inst/experiments/`), the higher median
 effective sample size per second in 17 settings, by a median factor of about 3
 for the Matern and `"rw1"` kernels and 1.5 for `"rw2"`, the smoothest kernel.
 The gain shrinks to about 1.1 to 1.5 with 30 batches of 500 items, where both
@@ -199,10 +214,10 @@ did both samplers reach 100, so read the factors as indicative, not precise.
 Those factors predate the level/slope split; in a separate benchmark (12
 simulated epidemics, 12 batches, labels known) the split raised the median
 minimum effective sample size of the batch proportions from about 6 to 37 for
-`"rw1"`, and left it near 4 for `"rw2"`. Treat GP estimates as unconverged until
-their per-batch $\hat{R}$ is close to 1, and fall back on partial pooling if a
-run of practical length does not get there. The rest of this vignette shows the
-GP for comparison but draws conclusions from the other two models only.
+`"rw1"`, and left it near 4 for `"rw2"`. Check the GP's per-batch $\hat{R}$ as above before
+reporting its estimates, and fall back on partial pooling if a run of practical
+length does not get it close to 1. The rest of this vignette shows the GP for
+comparison but draws conclusions from the other two models only.
 
 The GP also has a hyperprior question that convergence does not settle. By
 default the variance of the process has an Inverse-Gamma(2, rate) prior, which
@@ -231,7 +246,7 @@ unremarkable for a minimum of eight.
 
 ## 3. Estimated proportions
 
-```{r proportions, fig.height = 3.2, fig.cap = "Proportion seropositive per batch: posterior means with 90% intervals (black) and the truth (orange circles). The GP panel is from unconverged chains."}
+```{r proportions, fig.height = 3.2, fig.cap = "Proportion seropositive per batch: posterior means with 90% intervals (black) and the truth (orange circles). The GP panel uses the default (Pólya-gamma) sampler."}
 proportion_draws <- function(f) {
   proc <- processMCMCChains(f, burn)
   if (is.null(proc[[1]]$w_batch)) {
@@ -391,9 +406,10 @@ which has nothing to pool.
   with batch effect, misfits the per-batch data and misclassifies.
 - Check convergence of the per-batch proportions directly. The likelihood
   $\hat{R}$ can look fine while they have not converged.
-- The GP prior encodes an ordering, but on these data its sampler did not
-  converge in a practical run length. Use it only when its per-batch
-  $\hat{R}$ is close to 1.
+- The GP prior encodes an ordering. Its default sampler (exact for two
+  classes, elliptical slice sampling otherwise) mixes far better than the
+  earlier random walk, but the variance hyperparameter still mixes slowly, so
+  check its per-batch $\hat{R}$ before reporting it.
 - If you expect little batch variation, `gp_sd_prior = "pc"` stops the GP
   hedging towards variation that is not there; with strong variation it
   made little difference in simulation.

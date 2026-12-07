@@ -336,7 +336,13 @@ batchSemiSupervisedMixtureModel <- function(X,
   if (!is.numeric(kappa) || length(kappa) != 1L || !is.finite(kappa) || kappa <= 0) {
     stop("kappa must be a single positive number.")
   }
-  if (identical(control$gp_sampler, "pg") && identical(batch_weight_prior, "gp") && K_max != 2) {
+  # "auto" is the exact Polya-gamma update for two classes and ESS otherwise
+  gp_sampler <- if (identical(control$gp_sampler, "auto")) {
+    if (K_max == 2) "pg" else "ess"
+  } else {
+    control$gp_sampler
+  }
+  if (identical(gp_sampler, "pg") && identical(batch_weight_prior, "gp") && K_max != 2) {
     stop("gp_sampler = \"pg\" needs exactly two classes (K_max = 2); use \"ess\" otherwise.")
   }
   gp_sd_prior <- match.arg(gp_sd_prior)
@@ -438,8 +444,8 @@ batchSemiSupervisedMixtureModel <- function(X,
     gp_length_scale = gp_length_scale,
     gp_kernel_type = gp_kernel_type,
     eta_proposal_window = eta_proposal_window,
-    gp_use_ess = identical(control$gp_sampler, "ess"),
-    gp_use_pg = identical(control$gp_sampler, "pg"),
+    gp_use_ess = identical(gp_sampler, "ess"),
+    gp_use_pg = identical(gp_sampler, "pg"),
     gp_tau_pc_rate = gp_tau_pc_rate,
     sample_gp_hyperparameters = sample_gp_hyperparameters,
     gp_hyperparameter_proposal_window = gp_hyperparameter_proposal_window,
@@ -646,7 +652,7 @@ batchSemiSupervisedMixtureModel <- function(X,
   mcmc_output$eta_proposal_window <- eta_proposal_window
   # Recorded for GP fits so that continueChain() resumes with the same sampler;
   # a GP fit without the field was run before ESS existed, i.e. with the random walk.
-  if (identical(batch_weight_prior, "gp")) mcmc_output$gp_sampler <- control$gp_sampler
+  if (identical(batch_weight_prior, "gp")) mcmc_output$gp_sampler <- gp_sampler
   # Likewise only when non-default, so that existing output is unchanged.
   if (gp_tau_pc_rate > 0) {
     mcmc_output$gp_sd_prior <- "pc"

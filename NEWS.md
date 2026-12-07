@@ -37,6 +37,13 @@
   one entry, `mvtnorm::pmvnorm()` for two or more; `mvtnorm` moves to Suggests). Checked by identities (the outcome
   probabilities sum to one, agreement with the normal density when nothing is binary or censored); not checked against
   an independent implementation of the sampler's likelihood.
+* `batchmixControl(gp_sampler = "pg")`, and the new default `"auto"` (Pólya-gamma when `K_max = 2`, ESS otherwise),
+  updates the K = 2 GP logit difference exactly given Pólya-gamma auxiliary variables (Polson, Scott and Windle,
+  2013). Median minimum bulk ESS of the batch proportions (epidemic truth, 12 batches, labels known, 6000 draws):
+  324, 522 and 613 against 54, 42 and 11 for ESS with `matern32`, `rw1`, `rw2`
+  (`inst/experiments/gp_pg_mixing_20261207_0800.R`). Checked by the Pólya-gamma moments, an exact two-batch posterior
+  and SBC; SBC gave the same rank patterns as ESS on identical data, including some small p-values at 100 items per
+  batch that fresh data did not reproduce for the hyperparameters. GP fits with `K_max = 2` change at a fixed seed.
 * `gp_sd_prior = "pc"` (with `gp_sd_upper`) in `fitBatchMix()`/`runBatchMix()` puts a penalised-complexity prior
   (Simpson et al., 2017), an exponential prior on the GP standard deviation with its base model at zero, in place of
   the default Inverse-Gamma prior on the variance. With no batch effect and 80 items per batch it roughly halved the
