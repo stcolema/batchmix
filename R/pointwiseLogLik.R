@@ -21,9 +21,21 @@
 #'
 #' The values are recomputed from the stored draws, so no refit is needed. They
 #' need the data and the batch labels, which a fit does not store. Only the
-#' multivariate normal and t types are supported: \code{type = "MVN_MIXED"} has
-#' binary and censored columns whose likelihood involves probit integrals, which
-#' are not computed here.
+#' multivariate normal and t types and \code{"MVN_MIXED"} are supported.
+#'
+#' For \code{"MVN_MIXED"} the latent vector of a cluster and batch is
+#' multivariate normal, and an item's likelihood is the probability of what was
+#' observed: the density of its uncensored continuous entries times the
+#' conditional probability, given those entries, of the box that the remaining
+#' non-missing entries define (a binary 1 means latent value above 0, a binary 0
+#' below 0; a left-censored entry lies below its recorded value, a
+#' right-censored entry above it). With one such entry this is a normal
+#' probability. With two or more it is a multivariate normal probability,
+#' computed by \code{mvtnorm::pmvnorm()} (the \pkg{mvtnorm} package is needed
+#' then); that algorithm is a quasi-Monte Carlo one with an absolute error of
+#' about 1e-6 by default here, and it is slow, so a fit with many items,
+#' draws and binary or censored entries per item can take minutes. The random
+#' number stream of the session is left unchanged.
 #'
 #' An entry of \code{X} that is \code{NA} is integrated out: an item contributes
 #' the density of its observed coordinates (the marginal of the normal or t
@@ -90,12 +102,6 @@ pointwiseLogLik <- function(object, X, batch_vec, burn = NULL, fixed = NULL) {
     )
   }
   first <- chains[[1]]
-  if (identical(first$type, "MVN_MIXED")) {
-    stop("pointwiseLogLik() does not support type = 'MVN_MIXED': the binary and censored columns ",
-      "need probit integrals that are not computed here.",
-      call. = FALSE
-    )
-  }
   X <- as.matrix(X)
   if (!is.numeric(X) || nrow(X) != first$N || ncol(X) != first$P) {
     stop("`X` must be a numeric ", first$N, " x ", first$P, " matrix, as in the fit.", call. = FALSE)
@@ -179,6 +185,86 @@ pointwiseLogLik <- function(object, X, batch_vec, burn = NULL, fixed = NULL) {
   }
 }
 
+# Log likelihood of the rows of `Xc` (n x p, no NA) under the latent N(mu, S) of
+# the MVN_MIXED model. `type` is 0 (continuous) or 1 (binary, observed 1 means
+# latent > 0); `code` is the n x p censoring code (0 none, 1 below the recorded
+# value, 2 above it; ignored for binary columns). The value is the density of
+# the uncensored continuous entries times the conditional probability of the box
+# defined by the remaining entries.
+.batchmixLogDensityMixed <- function(Xc, type, code, mu, S, flag) {
+  n <- nrow(Xc)
+  p <- ncol(Xc)
+  code[, type == 1] <- 0L
+  out <- numeric(n)
+  # items sharing a censoring/type pattern share the conditioning algebra
+  pattern <- apply(cbind(matrix(type, n, p, byrow = TRUE) * 3L + code), 1, paste, collapse = "")
+  for (idx in split(seq_len(n), pattern)) {
+    cd <- code[idx[1], ]
+    u <- which(type == 0 & cd == 0) # uncensored continuous: contribute a density
+    r <- setdiff(seq_len(p), u) # binary or censored: contribute a probability
+    val <- numeric(length(idx))
+    if (length(u) > 0) {
+      val <- val + .batchmixLogDensity(Xc[idx, u, drop = FALSE], mu[u], S[u, u, drop = FALSE], NULL, flag)
+    }
+    if (length(r) > 0) {
+      if (length(u) > 0) {
+        A <- S[r, u, drop = FALSE] %*% solve(S[u, u, drop = FALSE])
+        cond_mean <- matrix(mu[r], length(idx), length(r), byrow = TRUE) +
+          t(A %*% t(Xc[idx, u, drop = FALSE] - matrix(mu[u], length(idx), length(u), byrow = TRUE)))
+        cond_cov <- S[r, r, drop = FALSE] - A %*% S[u, r, drop = FALSE]
+      } else {
+        cond_mean <- matrix(mu[r], length(idx), length(r), byrow = TRUE)
+        cond_cov <- S[r, r, drop = FALSE]
+      }
+      cond_cov <- (cond_cov + t(cond_cov)) / 2
+      for (j in seq_along(idx)) {
+        lo <- hi <- numeric(length(r))
+        for (q in seq_along(r)) {
+          col <- r[q]
+          x <- Xc[idx[j], col]
+          if (type[col] == 1) {
+            if (x > 0.5) { lo[q] <- 0; hi[q] <- Inf } else { lo[q] <- -Inf; hi[q] <- 0 }
+          } else if (cd[col] == 1) {
+            lo[q] <- -Inf; hi[q] <- x
+          } else {
+            lo[q] <- x; hi[q] <- Inf
+          }
+        }
+        val[j] <- val[j] + .batchmixLogBoxProbability(lo, hi, cond_mean[j, ], cond_cov, flag)
+      }
+    }
+    out[idx] <- val
+  }
+  out
+}
+
+# log P(lo < Z < hi) for Z ~ N(mean, Sigma)
+.batchmixLogBoxProbability <- function(lo, hi, mean, Sigma, flag) {
+  d <- length(lo)
+  if (d == 1) {
+    sd <- sqrt(Sigma[1, 1])
+    a <- (lo - mean) / sd
+    b <- (hi - mean) / sd
+    if (is.infinite(a)) return(stats::pnorm(b, log.p = TRUE))
+    if (is.infinite(b)) return(stats::pnorm(a, lower.tail = FALSE, log.p = TRUE))
+    return(log(stats::pnorm(b) - stats::pnorm(a)))
+  }
+  if (!requireNamespace("mvtnorm", quietly = TRUE)) {
+    stop("pointwiseLogLik() needs the mvtnorm package for items with two or more binary or censored entries.",
+      call. = FALSE
+    )
+  }
+  # pmvnorm() draws random numbers: keep the caller's stream unchanged and the result reproducible
+  old <- if (exists(".Random.seed", envir = globalenv())) get(".Random.seed", envir = globalenv()) else NULL
+  on.exit(if (!is.null(old)) assign(".Random.seed", old, envir = globalenv()), add = TRUE)
+  set.seed(1)
+  pr <- mvtnorm::pmvnorm(
+    lower = lo, upper = hi, mean = mean, sigma = Sigma,
+    algorithm = mvtnorm::GenzBretz(abseps = 1e-6, releps = 0, maxpts = 50000)
+  )
+  log(max(as.numeric(pr), .Machine$double.xmin))
+}
+
 .batchmixLogSumExp <- function(m) {
   mx <- apply(m, 1, max)
   mx + log(rowSums(exp(m - mx)))
@@ -190,6 +276,7 @@ pointwiseLogLik <- function(object, X, batch_vec, burn = NULL, fixed = NULL) {
   B <- ch$B
   N <- nrow(X)
   is_mvt <- identical(ch$type, "MVT")
+  is_mixed <- identical(ch$type, "MVN_MIXED")
   global <- is.null(ch$batch_weight_prior) || identical(ch$batch_weight_prior, "global")
   flag <- new.env()
   flag$n <- 0L
@@ -210,8 +297,15 @@ pointwiseLogLik <- function(object, X, batch_vec, burn = NULL, fixed = NULL) {
         cell <- (k - 1) * B + b
         S <- cov_comb[, (cell * P + 1):(cell * P + P), drop = FALSE][o, o, drop = FALSE]
         df <- if (is_mvt) ch$t_df[r, k] else NULL
-        comp[, k] <- log(w[k]) +
+        dens <- if (is_mixed) {
+          .batchmixLogDensityMixed(
+            X[items, o, drop = FALSE], ch$column_type[o], ch$censor_code[items, o, drop = FALSE],
+            mean_sum[o, cell + 1], S, flag
+          )
+        } else {
           .batchmixLogDensity(X[items, o, drop = FALSE], mean_sum[o, cell + 1], S, df, flag)
+        }
+        comp[, k] <- log(w[k]) + dens
       }
       value <- .batchmixLogSumExp(comp)
       # an observed label is data: the joint density at that label

@@ -160,16 +160,6 @@ test_that("unsupported or inconsistent input is refused", {
   expect_error(pointwiseLogLik(fit, d$X, d$batch_vec[-1]), "one entry per row")
   expect_error(pointwiseLogLik(fit, d$X, rep(1:2, length.out = nrow(d$X))), "batches")
   expect_error(pointwiseLogLik(list(a = 1), d$X, d$batch_vec), "must be the output")
-
-  N <- 200
-  set.seed(1)
-  Z <- matrix(rnorm(N * 3), N, 3)
-  Z[, 3] <- (Z[, 3] > 0) * 1
-  mixed <- runBatchMix(Z,
-    n_iter = 50, thin = 5, batch_vec = rep(1:2, length.out = N), type = "MVN_MIXED", K_max = 2,
-    column_type = c(0L, 0L, 1L), censor_code = matrix(0L, N, 3), verbose = FALSE
-  )
-  expect_error(pointwiseLogLik(mixed, Z, rep(1:2, length.out = N)), "MVN_MIXED")
 })
 
 test_that("the pointwise values feed loo and waic", {

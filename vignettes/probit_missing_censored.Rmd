@@ -175,8 +175,12 @@ plotPredictiveCheck(X, post_sims, style = "density", column = 1, censor_code = c
 ```
 
 `simulatePriorPredictive()` takes `column_type` in the same way, for the
-prior predictive check. `pointwiseLogLik()`, and so `loo`, does not support
-`"MVN_MIXED"`: the probit and censoring integrals are not computed.
+prior predictive check. `pointwiseLogLik()`, and so `loo`, supports
+`"MVN_MIXED"`: an item's value is the density of its uncensored continuous
+entries times the probability, under the latent normal, of the region that its
+binary and censored entries define. With two or more such entries this is a
+multivariate normal probability from `mvtnorm::pmvnorm()` (the `mvtnorm`
+package is then required), which is slow for many items and draws.
 
 ## Correlations
 

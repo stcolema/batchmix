@@ -32,6 +32,11 @@
 * `kappa`, the prior precision multiplier of the cluster means (`mu_k | cov_k ~ N(xi, cov_k / kappa)`), is now an
   argument of `fitBatchMix()`/`runBatchMix()` and `simulatePriorPredictive()` (default 0.01, as before). It is recorded
   on the fit only when non-default.
+* `pointwiseLogLik()` now supports `type = "MVN_MIXED"`, so `loo` and `waic` work there. Binary and censored entries
+  contribute the conditional probability of the region they define under the latent normal (a normal probability for
+  one entry, `mvtnorm::pmvnorm()` for two or more; `mvtnorm` moves to Suggests). Checked by identities (the outcome
+  probabilities sum to one, agreement with the normal density when nothing is binary or censored); not checked against
+  an independent implementation of the sampler's likelihood.
 * `gp_sd_prior = "pc"` (with `gp_sd_upper`) in `fitBatchMix()`/`runBatchMix()` puts a penalised-complexity prior
   (Simpson et al., 2017), an exponential prior on the GP standard deviation with its base model at zero, in place of
   the default Inverse-Gamma prior on the variance. With no batch effect and 80 items per batch it roughly halved the

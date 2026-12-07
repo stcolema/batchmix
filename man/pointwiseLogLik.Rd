@@ -54,9 +54,21 @@ labelled.
 
 The values are recomputed from the stored draws, so no refit is needed. They
 need the data and the batch labels, which a fit does not store. Only the
-multivariate normal and t types are supported: \code{type = "MVN_MIXED"} has
-binary and censored columns whose likelihood involves probit integrals, which
-are not computed here.
+multivariate normal and t types and \code{"MVN_MIXED"} are supported.
+
+For \code{"MVN_MIXED"} the latent vector of a cluster and batch is
+multivariate normal, and an item's likelihood is the probability of what was
+observed: the density of its uncensored continuous entries times the
+conditional probability, given those entries, of the box that the remaining
+non-missing entries define (a binary 1 means latent value above 0, a binary 0
+below 0; a left-censored entry lies below its recorded value, a
+right-censored entry above it). With one such entry this is a normal
+probability. With two or more it is a multivariate normal probability,
+computed by \code{mvtnorm::pmvnorm()} (the \pkg{mvtnorm} package is needed
+then); that algorithm is a quasi-Monte Carlo one with an absolute error of
+about 1e-6 by default here, and it is slow, so a fit with many items,
+draws and binary or censored entries per item can take minutes. The random
+number stream of the session is left unchanged.
 
 An entry of \code{X} that is \code{NA} is integrated out: an item contributes
 the density of its observed coordinates (the marginal of the normal or t
