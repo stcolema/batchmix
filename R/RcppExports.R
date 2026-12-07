@@ -571,12 +571,14 @@ partialPoolingWeightChain <- function(labels, batch_vec, K, B, n_iter, mu, tau2,
 #' @param hyper_pw Proposal window of that update.
 #' @param use_ess Update the logits by elliptical slice sampling instead of the
 #' block random walk.
+#' @param ess_split_level With ESS and a non-stationary kernel, update the
+#' diffuse level and slope separately from the rest of the process.
 #' @return A list with the \code{eta} trace (B x K x n_iter),
 #' \code{eta_count}, the traces of the hyperparameters and the shape and rate
 #' of their priors.
 #' @keywords internal
-gpWeightChain <- function(K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters = FALSE, hyper_pw = 0.1, use_ess = FALSE) {
-    .Call('_batchmix_gpWeightChain', PACKAGE = 'batchmix', K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters, hyper_pw, use_ess)
+gpWeightChain <- function(K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters = FALSE, hyper_pw = 0.1, use_ess = FALSE, ess_split_level = FALSE) {
+    .Call('_batchmix_gpWeightChain', PACKAGE = 'batchmix', K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters, hyper_pw, use_ess, ess_split_level)
 }
 
 #' @title Prior-only chain for the plain MVN and MVT samplers (internal)
@@ -636,12 +638,13 @@ priorOnlyInteractionChain <- function(type, P, K, B, n_iter, gamma_pw, a_gamma, 
 #' @param use_ess Use elliptical slice sampling.
 #' @param sample_hyperparameters,hyper_pw Update the GP variance and length
 #' scale (Metropolis-Hastings, window \code{hyper_pw}).
+#' @param ess_split_level As in \code{gpWeightChain()}.
 #' @return A list with the \code{eta} trace (B x K x n_iter),
 #' \code{eta_count}, the hyperparameter traces and their priors, and the
 #' number of accepted hyperparameter moves.
 #' @keywords internal
-gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters = FALSE, hyper_pw = 0.3) {
-    .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters, hyper_pw)
+gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters = FALSE, hyper_pw = 0.3, ess_split_level = FALSE) {
+    .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters, hyper_pw, ess_split_level)
 }
 
 #' @title Sample semi-supervised MVN Mixture model

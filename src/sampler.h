@@ -275,6 +275,11 @@ public:
   // predict_mode, where a single conditional entry moves. ESS has no step
   // size and always moves, so it leaves eta_count untouched.
   bool gp_use_ess = false;
+  // With ESS and a non-stationary kernel (type 1 or 2), write each class's
+  // logits as eta = H theta + w, where theta holds the diffuse level (and
+  // slope) and w is the zero-level Wiener / integrated Wiener part, so the
+  // ellipse is cut from the small-scale part only. The target is unchanged.
+  bool gp_ess_split_level = false;
   arma::uvec eta_count;
   // Number of Metropolis moves that each increment of eta_count(j) is spread
   // over per sweep: B when the partial-pooling update proposes each batch's

@@ -670,7 +670,82 @@ void sampler::updateGPWeights() {
   vec eta_proposed(B), current_col(B);
   double u = 0.0, acceptance_prob = 0.0;
 
+  // Split-level ESS set-up: eta_k = H theta_k + w_k, theta_k ~ N(0, diag(V)),
+  // w_k ~ N(0, Sigma_w) with Sigma_w the kernel without its level and slope
+  // terms (same jitter), so H V H' + Sigma_w equals the full covariance.
+  const bool split_level = gp_use_ess && gp_ess_split_level && gp_kernel_type != 0 && !predict_mode;
+  mat H, L_w;
+  vec V;
+  if(split_level) {
+    if(gp_kernel_type == 1) {
+      H = ones<mat>(B, 1);
+      V = vec({gp_level_var});
+    } else {
+      H = ones<mat>(B, 2);
+      H.col(1) = batch_coordinates;
+      V = vec({gp_level_var, gp_slope_var});
+    }
+    double jit = gp_jitter;
+    bool ok = false;
+    for(uword attempt = 0; attempt < 12 && !ok; attempt++) {
+      mat cov_w = gpKernelMatrix(batch_coordinates, gp_kernel_type, gp_tau2, gp_length_scale, jit, 0.0, 0.0);
+      ok = arma::chol(L_w, cov_w, "lower");
+      jit *= 10.0;
+    }
+    if(!ok) {
+      Rcpp::stop("Cholesky factorisation of the GP covariance without its level failed.");
+    }
+  }
+
   for(uword k = 0; k < K; k++) {
+
+    if(split_level) {
+      mat eta_try = eta_logit;
+      auto loglik = [&](const vec& col) {
+        eta_try.col(k) = col;
+        return softmaxLogLik(eta_try, count_bk, N_b_d);
+      };
+      const uword d = H.n_cols;
+      // Exact refresh of theta given eta (generalised least squares with the
+      // w covariance), then w = eta - H theta. This is a Gibbs move on the
+      // extended (theta, w) target.
+      mat A = arma::solve(arma::trimatl(L_w), H);
+      mat P = A.t() * A;
+      P.diag() += 1.0 / V;
+      vec rhs = A.t() * arma::solve(arma::trimatl(L_w), vec(eta_logit.col(k)));
+      vec theta_k = arma::solve(P, rhs) + arma::solve(arma::trimatu(arma::chol(P)), randn<vec>(d));
+      vec w = eta_logit.col(k) - H * theta_k;
+
+      // ESS on w (prior N(0, Sigma_w)) holding theta fixed.
+      {
+        vec nu = L_w * randn<vec>(B);
+        vec base = H * theta_k;
+        double log_y = loglik(base + w) + std::log(randu());
+        double ang = 2.0 * M_PI * randu();
+        double ang_min = ang - 2.0 * M_PI, ang_max = ang;
+        for(uword shrink = 0; shrink < 200; shrink++) {
+          vec w_new = w * std::cos(ang) + nu * std::sin(ang);
+          if(loglik(base + w_new) > log_y) { w = w_new; break; }
+          if(ang < 0.0) ang_min = ang; else ang_max = ang;
+          ang = ang_min + (ang_max - ang_min) * randu();
+        }
+      }
+      // ESS on theta (prior N(0, diag V)) holding w fixed.
+      {
+        vec nu = arma::sqrt(V) % randn<vec>(d);
+        double log_y = loglik(H * theta_k + w) + std::log(randu());
+        double ang = 2.0 * M_PI * randu();
+        double ang_min = ang - 2.0 * M_PI, ang_max = ang;
+        for(uword shrink = 0; shrink < 200; shrink++) {
+          vec th_new = theta_k * std::cos(ang) + nu * std::sin(ang);
+          if(loglik(H * th_new + w) > log_y) { theta_k = th_new; break; }
+          if(ang < 0.0) ang_min = ang; else ang_max = ang;
+          ang = ang_min + (ang_max - ang_min) * randu();
+        }
+      }
+      eta_logit.col(k) = H * theta_k + w;
+      continue;
+    }
 
     if(gp_use_ess && !predict_mode) {
       // Elliptical slice sampling of class k's logits given the others. The

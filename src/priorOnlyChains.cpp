@@ -224,6 +224,8 @@ Rcpp::List partialPoolingWeightChain(
 //' @param hyper_pw Proposal window of that update.
 //' @param use_ess Update the logits by elliptical slice sampling instead of the
 //' block random walk.
+//' @param ess_split_level With ESS and a non-stationary kernel, update the
+//' diffuse level and slope separately from the rest of the process.
 //' @return A list with the \code{eta} trace (B x K x n_iter),
 //' \code{eta_count}, the traces of the hyperparameters and the shape and rate
 //' of their priors.
@@ -241,7 +243,8 @@ Rcpp::List gpWeightChain(
   double eta_pw,
   bool sample_hyperparameters = false,
   double hyper_pw = 0.1,
-  bool use_ess = false
+  bool use_ess = false,
+  bool ess_split_level = false
 ) {
   // The sampler's constructor needs at least one item; two dummy items are
   // dropped again below so that no batch carries any data.
@@ -255,6 +258,7 @@ Rcpp::List gpWeightChain(
   s.initialiseBatchWeightPrior(2, coords, tau2, length_scale,
     eta_pw, sample_hyperparameters, hyper_pw, 2.0, 1.0, level_sd, kernel_type);
   s.gp_use_ess = use_ess;
+  s.gp_ess_split_level = ess_split_level;
   s.labels = arma::zeros<arma::uvec>(0);
   s.batch_vec = arma::zeros<arma::uvec>(0);
   s.N_b = arma::zeros<arma::uvec>(B);
@@ -512,6 +516,7 @@ Rcpp::List priorOnlyInteractionChain(
 //' @param use_ess Use elliptical slice sampling.
 //' @param sample_hyperparameters,hyper_pw Update the GP variance and length
 //' scale (Metropolis-Hastings, window \code{hyper_pw}).
+//' @param ess_split_level As in \code{gpWeightChain()}.
 //' @return A list with the \code{eta} trace (B x K x n_iter),
 //' \code{eta_count}, the hyperparameter traces and their priors, and the
 //' number of accepted hyperparameter moves.
@@ -531,7 +536,8 @@ Rcpp::List gpWeightChainData(
   double eta_pw,
   bool use_ess,
   bool sample_hyperparameters = false,
-  double hyper_pw = 0.3
+  double hyper_pw = 0.3,
+  bool ess_split_level = false
 ) {
   uword N = labels.n_elem;
   arma::mat X = arma::randn<arma::mat>(N, 2);
@@ -543,6 +549,7 @@ Rcpp::List gpWeightChainData(
   s.initialiseBatchWeightPrior(2, coords, tau2, length_scale,
     eta_pw, sample_hyperparameters, hyper_pw, 2.0, 1.0, level_sd, kernel_type);
   s.gp_use_ess = use_ess;
+  s.gp_ess_split_level = ess_split_level;
 
   cube eta_trace(B, K, n_iter);
   vec tau2_trace(n_iter), length_trace(n_iter);

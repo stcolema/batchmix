@@ -256,6 +256,8 @@ Rcpp::List runSemisupervisedChain(
     cs.pp_mu_prior_sd, cs.gp_kernel_type
   );
   s.gp_use_ess = cs.gp_use_ess && cs.weight_prior_type == 2;
+  // Split the diffuse level/slope out of the ellipse whenever ESS is on (a no-op for the Matern kernel).
+  s.gp_ess_split_level = s.gp_use_ess;
 
   arma::umat class_record(n_saved, N, arma::fill::zeros);
 
