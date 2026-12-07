@@ -56,6 +56,7 @@ batchSemiSupervisedMixtureModel(
   pp_tau2_shape = 2,
   pp_tau2_rate = 1,
   pp_mu_prior_sd = 10,
+  kappa = 0.01,
   column_type = NULL,
   censor_code = NULL,
   ...
@@ -352,6 +353,13 @@ stop emptying them. Only used if \code{batch_weight_prior} is
 number is also the prior standard deviation of the Matern intercepts and of
 the diffuse level and slope of the \code{"rw1"} and \code{"rw2"} kernels;
 it is not a separate argument for each role.}
+
+\item{kappa}{Prior precision multiplier of the cluster means: each class
+mean has prior \eqn{N(\xi, \Sigma_k / \kappa)} given its covariance
+\eqn{\Sigma_k}, where \eqn{\xi} is the data mean. Small values (the
+default, 0.01, a prior sd ten times the cluster spread) are weakly
+informative; large values pull every cluster mean towards \eqn{\xi}.
+Must be positive.}
 
 \item{column_type}{Only used if \code{type} is 'MVN_MIXED': a P-vector, 0
 for a continuous column, 1 for a binary column observed via a probit

@@ -139,6 +139,7 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             pp_tau2_shape = 2.0,
                                             pp_tau2_rate = 1.0,
                                             pp_mu_prior_sd = 10.0,
+                                            kappa = 0.01,
                                             # -- MVN_MIXED-only --
                                             column_type = NULL,
                                             censor_code = NULL,
@@ -332,6 +333,9 @@ batchSemiSupervisedMixtureModel <- function(X,
   # across datasets (the origin and scale are stored for prediction).
   gp_kernel <- match.arg(gp_kernel, c("rw1", "rw2", "matern32"))
   gp_kernel_type <- .gpKernelCode(gp_kernel)
+  if (!is.numeric(kappa) || length(kappa) != 1L || !is.finite(kappa) || kappa <= 0) {
+    stop("kappa must be a single positive number.")
+  }
   gp_sd_prior <- match.arg(gp_sd_prior)
   gp_tau_pc_rate <- .gpPCRate(gp_sd_prior, gp_sd_upper, gp_kernel)
   if (is.null(gp_tau2)) {
@@ -438,6 +442,7 @@ batchSemiSupervisedMixtureModel <- function(X,
     pp_tau2_shape = pp_tau2_shape,
     pp_tau2_rate = pp_tau2_rate,
     pp_mu_prior_sd = pp_mu_prior_sd,
+    kappa = kappa,
     sample_s_scale = sample_s_scale,
     a_s = s_scale_shape,
     b_s = s_scale_rate,
@@ -648,6 +653,7 @@ batchSemiSupervisedMixtureModel <- function(X,
   mcmc_output$pp_tau2_shape <- pp_tau2_shape
   mcmc_output$pp_tau2_rate <- pp_tau2_rate
   mcmc_output$pp_mu_prior_sd <- pp_mu_prior_sd
+  if (kappa != 0.01) mcmc_output$kappa <- kappa # recorded only when non-default
   mcmc_output$eta <- eta
 
   # MVN_MIXED's column types and censoring codes are part of the model, so

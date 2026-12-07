@@ -268,6 +268,12 @@
 #' number is also the prior standard deviation of the Matern intercepts and of
 #' the diffuse level and slope of the \code{"rw1"} and \code{"rw2"} kernels;
 #' it is not a separate argument for each role.
+#' @param kappa Prior precision multiplier of the cluster means: each class
+#' mean has prior \eqn{N(\xi, \Sigma_k / \kappa)} given its covariance
+#' \eqn{\Sigma_k}, where \eqn{\xi} is the data mean. Small values (the
+#' default, 0.01, a prior sd ten times the cluster spread) are weakly
+#' informative; large values pull every cluster mean towards \eqn{\xi}.
+#' Must be positive.
 #' @param column_type Only used if \code{type} is 'MVN_MIXED': a P-vector, 0
 #' for a continuous column, 1 for a binary column observed via a probit
 #' link. Defaults to all-continuous.
@@ -403,6 +409,7 @@ runBatchMix <- function(X,
                         pp_tau2_shape = 2.0,
                         pp_tau2_rate = 1.0,
                         pp_mu_prior_sd = 10.0,
+                        kappa = 0.01,
                         # -- MVN_MIXED-only --
                         column_type = NULL,
                         censor_code = NULL,
@@ -504,7 +511,8 @@ runBatchMix <- function(X,
     gp_sd_upper = gp_sd_upper,
     pp_tau2_shape = pp_tau2_shape,
     pp_tau2_rate = pp_tau2_rate,
-    pp_mu_prior_sd = pp_mu_prior_sd
+    pp_mu_prior_sd = pp_mu_prior_sd,
+    kappa = kappa
   )
 
   mcmc_out

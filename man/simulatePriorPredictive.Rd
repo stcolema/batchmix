@@ -22,6 +22,7 @@ simulatePriorPredictive(
   pp_tau2_shape = 2,
   pp_tau2_rate = 1,
   pp_mu_prior_sd = 10,
+  kappa = 0.01,
   eta = 1,
   t_df_shape = 2,
   t_df_rate = 0.1,
@@ -94,6 +95,9 @@ the resulting B x K weights. (\code{"gp"} is not simulated.)}
 
 \item{pp_tau2_shape, pp_tau2_rate, pp_mu_prior_sd}{Partial-pooling
 hyperparameters; see \code{batch_weight_prior}.}
+
+\item{kappa}{Prior precision multiplier of the cluster means, as in
+\code{\link{runBatchMix}}.}
 
 \item{eta}{LKJ concentration parameter; only used if \code{type} is
 'MVN_LKJ' or 'MVN_MIXED'.}

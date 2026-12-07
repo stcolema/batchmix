@@ -29,6 +29,9 @@
   interpolation only): `matern32` had lower error in the proportions than `rw1` in all six scenario cells (4% to
   42%, paired SEs below 0.001). The default kernel stays `"rw1"` because forecasting beyond the data and fits with
   fixed hyperparameters were not compared; the vignette no longer claims `rw1` suits epidemics better.
+* `kappa`, the prior precision multiplier of the cluster means (`mu_k | cov_k ~ N(xi, cov_k / kappa)`), is now an
+  argument of `fitBatchMix()`/`runBatchMix()` and `simulatePriorPredictive()` (default 0.01, as before). It is recorded
+  on the fit only when non-default.
 * `gp_sd_prior = "pc"` (with `gp_sd_upper`) in `fitBatchMix()`/`runBatchMix()` puts a penalised-complexity prior
   (Simpson et al., 2017), an exponential prior on the GP standard deviation with its base model at zero, in place of
   the default Inverse-Gamma prior on the variance. With no batch effect and 80 items per batch it roughly halved the

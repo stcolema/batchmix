@@ -57,6 +57,8 @@ struct ChainSettings {
   double eta_proposal_window;
   bool gp_use_ess;
   double gp_tau_pc_rate;
+  // Prior precision multiplier of the cluster means, mu_k | cov_k ~ N(xi, cov_k / kappa).
+  double kappa;
   bool sample_gp_hyperparameters;
   double gp_hyperparameter_proposal_window,
     pp_tau2_shape,
@@ -88,6 +90,7 @@ struct ChainSettings {
     eta_proposal_window(Rcpp::as<double>(settings["eta_proposal_window"])),
     gp_use_ess(settings.containsElementNamed("gp_use_ess") && Rcpp::as<bool>(settings["gp_use_ess"])),
     gp_tau_pc_rate(settings.containsElementNamed("gp_tau_pc_rate") ? Rcpp::as<double>(settings["gp_tau_pc_rate"]) : 0.0),
+    kappa(settings.containsElementNamed("kappa") ? Rcpp::as<double>(settings["kappa"]) : 0.01),
     sample_gp_hyperparameters(Rcpp::as<bool>(settings["sample_gp_hyperparameters"])),
     gp_hyperparameter_proposal_window(Rcpp::as<double>(settings["gp_hyperparameter_proposal_window"])),
     pp_tau2_shape(Rcpp::as<double>(settings["pp_tau2_shape"])),
@@ -292,6 +295,7 @@ Rcpp::List runSemisupervisedChain(
 
   extras.allocate(n_saved, K);
 
+  s.kappa = cs.kappa;
   s.sampleFromPriors();
 
   if(init.mu_set) {

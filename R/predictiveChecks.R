@@ -89,6 +89,8 @@
 #' InvGamma(\code{pp_tau2_shape}, \code{pp_tau2_rate}), and each batch's
 #' logit is drawn from them; the returned \code{params$w_batch} holds
 #' the resulting B x K weights. (\code{"gp"} is not simulated.)
+#' @param kappa Prior precision multiplier of the cluster means, as in
+#' \code{\link{runBatchMix}}.
 #' @param pp_tau2_shape,pp_tau2_rate,pp_mu_prior_sd Partial-pooling
 #' hyperparameters; see \code{batch_weight_prior}.
 #' @param eta LKJ concentration parameter; only used if \code{type} is
@@ -127,6 +129,7 @@ simulatePriorPredictive <- function(X,
                                     pp_tau2_shape = 2.0,
                                     pp_tau2_rate = 1.0,
                                     pp_mu_prior_sd = 10.0,
+                                    kappa = 0.01,
                                     eta = 1.0,
                                     t_df_shape = 2.0,
                                     t_df_rate = 0.1,
@@ -181,13 +184,12 @@ simulatePriorPredictive <- function(X,
 
   # Empirical-Bayes hyperparameters. Mirrors mvnSampler::mvnSampler() /
   # mvnSamplerSeparationStrategy::mvnSamplerSeparationStrategy() exactly
-  # (kappa is a fixed constant in both, never user-configurable - if that
-  # ever changes there, it must change here too), including their
+  # (kappa is the user-settable prior precision multiplier of the cluster
+  # means, default 0.01, in both), including their
   # column-mean imputation of any missing entry for this one-off
   # calculation only (see imputeColumnMeans() in
   # src/genericFunctions.cpp) - this function never fits a model to X, so
   # there is no per-sweep augmentation step to mirror beyond that.
-  kappa <- 0.01
   nu <- P + 2
   X_imputed <- X
   if (anyNA(X_imputed)) {
