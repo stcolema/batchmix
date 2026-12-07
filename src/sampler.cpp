@@ -1029,6 +1029,15 @@ void sampler::buildWellConditionedGPChol(
 // matrices directly, needing their log-determinants - no longer exists:
 // centring the comparison on the data likelihood instead removes the need
 // for it, and for gp_cov_inv, entirely.
+double sampler::gpTau2LogPrior(double tau2) const {
+  if (gp_tau_pc_rate > 0.0) {
+    // tau ~ Exp(rate)  =>  density of tau2 = rate * exp(-rate * tau) / (2 tau)
+    double tau = std::sqrt(tau2);
+    return std::log(gp_tau_pc_rate) - gp_tau_pc_rate * tau - std::log(2.0 * tau);
+  }
+  return invGammaLogLikelihood(tau2, gp_tau2_prior_shape, gp_tau2_prior_rate);
+}
+
 void sampler::gpHyperparameterMetropolis() {
 
   mat count_bk = computeBatchClassCounts();
@@ -1077,12 +1086,12 @@ void sampler::gpHyperparameterMetropolis() {
   // Gamma specifically for its far-faster-decaying right tail; see the
   // header for why that tail behaviour is what actually matters here.
   double proposed_score = log_lik_implied
-    + invGammaLogLikelihood(tau2_proposed, gp_tau2_prior_shape, gp_tau2_prior_rate)
+    + gpTau2LogPrior(tau2_proposed)
     + invGammaLogLikelihood(length_scale_proposed, gp_length_scale_prior_shape, gp_length_scale_prior_rate)
     + log_tau2_proposed + log_length_scale_proposed;
 
   double current_score = log_lik_current
-    + invGammaLogLikelihood(gp_tau2, gp_tau2_prior_shape, gp_tau2_prior_rate)
+    + gpTau2LogPrior(gp_tau2)
     + invGammaLogLikelihood(gp_length_scale, gp_length_scale_prior_shape, gp_length_scale_prior_rate)
     + log_tau2_current + log_length_scale_current;
 

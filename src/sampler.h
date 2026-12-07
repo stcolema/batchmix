@@ -275,6 +275,11 @@ public:
   // predict_mode, where a single conditional entry moves. ESS has no step
   // size and always moves, so it leaves eta_count untouched.
   bool gp_use_ess = false;
+  // If > 0, tau (= sqrt(gp_tau2)) has an Exponential(gp_tau_pc_rate) prior, the
+  // penalised-complexity prior with the base model tau = 0 (Simpson et al.
+  // 2017), instead of the Inverse-Gamma prior on tau2.
+  double gp_tau_pc_rate = 0.0;
+  double gpTau2LogPrior(double tau2) const;
   // With ESS and a non-stationary kernel (type 1 or 2), write each class's
   // logits as eta = H theta + w, where theta holds the diffuse level (and
   // slope) and w is the zero-level Wiener / integrated Wiener part, so the

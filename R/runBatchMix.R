@@ -228,6 +228,21 @@
 #' and \code{gp_length_scale} are themselves updated by Metropolis-Hastings
 #' rather than held fixed at the values passed in; only used if
 #' \code{batch_weight_prior} is \code{"gp"}.
+#' @param gp_sd_prior Prior on the GP standard deviation when
+#' \code{sample_gp_hyperparameters = TRUE}. \code{"inverse_gamma"} (the
+#' default) is the Inverse-Gamma(2, rate) prior on the variance described above,
+#' which puts almost no mass on weak batch variation (for \code{"rw1"}, 5\% of
+#' the prior mass is below an sd of about 2 logits over the study span).
+#' \code{"pc"} is the penalised-complexity prior of Simpson et al. (2017): an
+#' exponential prior on the standard deviation with its base model, no
+#' variation, at zero.
+#' @param gp_sd_upper For \code{gp_sd_prior = "pc"}, the value \eqn{U} with
+#' \eqn{P(\mathrm{sd} > U) = 0.05}. The default (3.4, 7.5, 65 for
+#' \code{"matern32"}, \code{"rw1"}, \code{"rw2"}) is the 95\% quantile of the
+#' default Inverse-Gamma prior, so the upper tail is unchanged. The scale
+#' differs by kernel: the sd of the logit for \code{"matern32"}, the sd of the
+#' change over the whole (rescaled) span for \code{"rw1"}, and the sd of the
+#' change in slope for \code{"rw2"}.
 #' @param pp_tau2_shape,pp_tau2_rate Shape/rate of the InvGamma hyperprior
 #' on each class's population variance (how much pooling there is
 #' across batches: small values of the resulting tau2 pull batches strongly
@@ -371,6 +386,8 @@ runBatchMix <- function(X,
                         gp_length_scale = NULL,
                         gp_kernel = "rw1",
                         sample_gp_hyperparameters = FALSE,
+                        gp_sd_prior = c("inverse_gamma", "pc"),
+                        gp_sd_upper = NULL,
                         pp_tau2_shape = 2.0,
                         pp_tau2_rate = 1.0,
                         pp_mu_prior_sd = 10.0,
@@ -471,6 +488,8 @@ runBatchMix <- function(X,
     gp_length_scale = gp_length_scale,
     gp_kernel = gp_kernel,
     sample_gp_hyperparameters = sample_gp_hyperparameters,
+    gp_sd_prior = gp_sd_prior,
+    gp_sd_upper = gp_sd_upper,
     pp_tau2_shape = pp_tau2_shape,
     pp_tau2_rate = pp_tau2_rate,
     pp_mu_prior_sd = pp_mu_prior_sd

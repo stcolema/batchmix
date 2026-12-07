@@ -56,6 +56,7 @@ struct ChainSettings {
   arma::uword gp_kernel_type;
   double eta_proposal_window;
   bool gp_use_ess;
+  double gp_tau_pc_rate;
   bool sample_gp_hyperparameters;
   double gp_hyperparameter_proposal_window,
     pp_tau2_shape,
@@ -86,6 +87,7 @@ struct ChainSettings {
     gp_kernel_type(Rcpp::as<arma::uword>(settings["gp_kernel_type"])),
     eta_proposal_window(Rcpp::as<double>(settings["eta_proposal_window"])),
     gp_use_ess(settings.containsElementNamed("gp_use_ess") && Rcpp::as<bool>(settings["gp_use_ess"])),
+    gp_tau_pc_rate(settings.containsElementNamed("gp_tau_pc_rate") ? Rcpp::as<double>(settings["gp_tau_pc_rate"]) : 0.0),
     sample_gp_hyperparameters(Rcpp::as<bool>(settings["sample_gp_hyperparameters"])),
     gp_hyperparameter_proposal_window(Rcpp::as<double>(settings["gp_hyperparameter_proposal_window"])),
     pp_tau2_shape(Rcpp::as<double>(settings["pp_tau2_shape"])),
@@ -258,6 +260,7 @@ Rcpp::List runSemisupervisedChain(
   s.gp_use_ess = cs.gp_use_ess && cs.weight_prior_type == 2;
   // Split the diffuse level/slope out of the ellipse whenever ESS is on (a no-op for the Matern kernel).
   s.gp_ess_split_level = s.gp_use_ess;
+  s.gp_tau_pc_rate = cs.weight_prior_type == 2 ? cs.gp_tau_pc_rate : 0.0;
 
   arma::umat class_record(n_saved, N, arma::fill::zeros);
 

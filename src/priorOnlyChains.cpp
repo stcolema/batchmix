@@ -226,6 +226,9 @@ Rcpp::List partialPoolingWeightChain(
 //' block random walk.
 //' @param ess_split_level With ESS and a non-stationary kernel, update the
 //' diffuse level and slope separately from the rest of the process.
+//' @param tau_pc_rate If positive, an Exponential prior with this rate on the
+//' GP standard deviation (penalised-complexity) in place of the Inverse-Gamma
+//' prior on its variance.
 //' @return A list with the \code{eta} trace (B x K x n_iter),
 //' \code{eta_count}, the traces of the hyperparameters and the shape and rate
 //' of their priors.
@@ -244,7 +247,8 @@ Rcpp::List gpWeightChain(
   bool sample_hyperparameters = false,
   double hyper_pw = 0.1,
   bool use_ess = false,
-  bool ess_split_level = false
+  bool ess_split_level = false,
+  double tau_pc_rate = 0.0
 ) {
   // The sampler's constructor needs at least one item; two dummy items are
   // dropped again below so that no batch carries any data.
@@ -259,6 +263,7 @@ Rcpp::List gpWeightChain(
     eta_pw, sample_hyperparameters, hyper_pw, 2.0, 1.0, level_sd, kernel_type);
   s.gp_use_ess = use_ess;
   s.gp_ess_split_level = ess_split_level;
+  s.gp_tau_pc_rate = tau_pc_rate;
   s.labels = arma::zeros<arma::uvec>(0);
   s.batch_vec = arma::zeros<arma::uvec>(0);
   s.N_b = arma::zeros<arma::uvec>(B);
@@ -517,6 +522,7 @@ Rcpp::List priorOnlyInteractionChain(
 //' @param sample_hyperparameters,hyper_pw Update the GP variance and length
 //' scale (Metropolis-Hastings, window \code{hyper_pw}).
 //' @param ess_split_level As in \code{gpWeightChain()}.
+//' @param tau_pc_rate As in \code{gpWeightChain()}.
 //' @return A list with the \code{eta} trace (B x K x n_iter),
 //' \code{eta_count}, the hyperparameter traces and their priors, and the
 //' number of accepted hyperparameter moves.
@@ -537,7 +543,8 @@ Rcpp::List gpWeightChainData(
   bool use_ess,
   bool sample_hyperparameters = false,
   double hyper_pw = 0.3,
-  bool ess_split_level = false
+  bool ess_split_level = false,
+  double tau_pc_rate = 0.0
 ) {
   uword N = labels.n_elem;
   arma::mat X = arma::randn<arma::mat>(N, 2);
@@ -550,6 +557,7 @@ Rcpp::List gpWeightChainData(
     eta_pw, sample_hyperparameters, hyper_pw, 2.0, 1.0, level_sd, kernel_type);
   s.gp_use_ess = use_ess;
   s.gp_ess_split_level = ess_split_level;
+  s.gp_tau_pc_rate = tau_pc_rate;
 
   cube eta_trace(B, K, n_iter);
   vec tau2_trace(n_iter), length_trace(n_iter);

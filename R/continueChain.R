@@ -188,6 +188,8 @@ continueChain <- function(mcmc_output,
     gp_length_scale = if (!is.null(mcmc_output$gp_length_scale)) as.numeric(mcmc_output$gp_length_scale)[last] else 1.0,
     gp_kernel = mcmc_output$gp_kernel %||% "matern32", # fits from before the kernel option were stationary
     sample_gp_hyperparameters = isTRUE(mcmc_output$sample_gp_hyperparameters),
+    gp_sd_prior = mcmc_output$gp_sd_prior %||% "inverse_gamma",
+    gp_sd_upper = mcmc_output$gp_sd_upper,
     pp_tau2_shape = mcmc_output$pp_tau2_shape %||% 2.0,
     pp_tau2_rate = mcmc_output$pp_tau2_rate %||% 1.0,
     pp_mu_prior_sd = mcmc_output$pp_mu_prior_sd %||% 10.0,

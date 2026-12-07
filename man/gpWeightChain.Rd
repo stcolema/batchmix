@@ -15,7 +15,10 @@ gpWeightChain(
   level_sd,
   eta_pw,
   sample_hyperparameters = FALSE,
-  hyper_pw = 0.1
+  hyper_pw = 0.1,
+  use_ess = FALSE,
+  ess_split_level = FALSE,
+  tau_pc_rate = 0
 )
 }
 \arguments{
@@ -37,6 +40,16 @@ gpWeightChain(
 by Metropolis-Hastings, so that they follow their hyperpriors.}
 
 \item{hyper_pw}{Proposal window of that update.}
+
+\item{use_ess}{Update the logits by elliptical slice sampling instead of the
+block random walk.}
+
+\item{ess_split_level}{With ESS and a non-stationary kernel, update the
+diffuse level and slope separately from the rest of the process.}
+
+\item{tau_pc_rate}{If positive, an Exponential prior with this rate on the
+GP standard deviation (penalised-complexity) in place of the Inverse-Gamma
+prior on its variance.}
 }
 \value{
 A list with the \code{eta} trace (B x K x n_iter),

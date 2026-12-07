@@ -134,6 +134,8 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             gp_length_scale = NULL,
                                             gp_kernel = "rw1",
                                             sample_gp_hyperparameters = FALSE,
+                                            gp_sd_prior = c("inverse_gamma", "pc"),
+                                            gp_sd_upper = NULL,
                                             pp_tau2_shape = 2.0,
                                             pp_tau2_rate = 1.0,
                                             pp_mu_prior_sd = 10.0,
@@ -330,6 +332,8 @@ batchSemiSupervisedMixtureModel <- function(X,
   # across datasets (the origin and scale are stored for prediction).
   gp_kernel <- match.arg(gp_kernel, c("rw1", "rw2", "matern32"))
   gp_kernel_type <- .gpKernelCode(gp_kernel)
+  gp_sd_prior <- match.arg(gp_sd_prior)
+  gp_tau_pc_rate <- .gpPCRate(gp_sd_prior, gp_sd_upper, gp_kernel)
   if (is.null(gp_tau2)) {
     # Near the mode of each kernel's default tau2 prior, InvGamma(2, rate)
     # with mode rate / 3 (see sampler.cpp): 4 / 3 for matern32, 20 / 3, 500.
@@ -428,6 +432,7 @@ batchSemiSupervisedMixtureModel <- function(X,
     gp_kernel_type = gp_kernel_type,
     eta_proposal_window = eta_proposal_window,
     gp_use_ess = identical(control$gp_sampler, "ess"),
+    gp_tau_pc_rate = gp_tau_pc_rate,
     sample_gp_hyperparameters = sample_gp_hyperparameters,
     gp_hyperparameter_proposal_window = gp_hyperparameter_proposal_window,
     pp_tau2_shape = pp_tau2_shape,
@@ -633,6 +638,11 @@ batchSemiSupervisedMixtureModel <- function(X,
   # Recorded only when it is not the default, so default fits keep their output unchanged
   # (the golden fixtures pin the output names); continueChain() reads it back.
   if (identical(control$gp_sampler, "ess")) mcmc_output$gp_sampler <- "ess"
+  # Likewise only when non-default, so that existing output is unchanged.
+  if (gp_tau_pc_rate > 0) {
+    mcmc_output$gp_sd_prior <- "pc"
+    mcmc_output$gp_sd_upper <- gp_sd_upper %||% .gpPCDefaultUpper(gp_kernel)
+  }
   mcmc_output$sample_gp_hyperparameters <- sample_gp_hyperparameters
   mcmc_output$gp_hyperparameter_proposal_window <- gp_hyperparameter_proposal_window
   mcmc_output$pp_tau2_shape <- pp_tau2_shape
