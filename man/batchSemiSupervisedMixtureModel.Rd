@@ -246,14 +246,19 @@ when there is more than one batch and \code{"global"} for a single batch
   nevertheless still largely emptied, because the default
   \code{pp_mu_prior_sd = 10} makes the logits very diffuse (a pairwise
   logit difference has standard deviation about 14, that of a
-  Dirichlet with concentration about 0.1). In a simulation with 3 true
-  clusters and \code{K_max = 8}, about 3.8 components stayed occupied
-  (4.1 under the global prior with Dirichlet(1/\code{K_max}), 7.3
-  under Dirichlet(1)); sharpening \code{pp_mu_prior_sd} to 2.5 gave 4.8 and
-  to 1 gave 7.9. This is an empirical finding, not the Rousseau-Mengersen
-  guarantee (which is for a Dirichlet prior), it is from one setting, and
-  it depends on \code{K_max}: the equivalent Dirichlet concentration
-  scales with neither \code{K_max} nor the data.
+  Dirichlet with concentration about 0.1). In a simulation (4 batches of
+  120 items, 2 to 4 true clusters, \code{K_max} of 5, 8 and 12, 20 datasets per
+  cell; \code{inst/experiments/partial_pooling_overfit_20261207_0600.R}),
+  the mean number of components holding at least 2\% of the items stayed
+  near the true number for \code{pp_mu_prior_sd} of 5 and 10 (for 3 true
+  clusters: 2.5 to 3.2, rising only slightly with \code{K_max}), rose to 2.9 to
+  3.8 at 2.5 and to 4.3 to 6.8 at 1, well above the truth for the smaller
+  values. The allocation ARI was low everywhere (0.2 to 0.4; the clusters
+  overlap; this was not investigated further) and varied little with the
+  prior sd, so it does not show whether the emptying costs or helps accuracy.
+  This is an empirical finding, not the Rousseau-Mengersen guarantee (which
+  is for a Dirichlet prior); it is from one simulation design, with
+  Gaussian clusters, so check it on your data by varying \code{K_max}.
   \item \code{"global"}: a single mixture weight vector shared by every
   batch, with the symmetric Dirichlet(\code{alpha}) prior - the behaviour
   before partial pooling became the default. Appropriate when batches are
@@ -337,9 +342,12 @@ independently); only used if \code{batch_weight_prior} is
 logit before the sum-to-zero constraint (the shared value batches are
 pooled towards); pairwise logit differences then have standard deviation
 about \code{1.4 * pp_mu_prior_sd}. It also governs how strongly surplus
-components are emptied (see \code{batch_weight_prior}). Only used if
-\code{batch_weight_prior} is \code{"partial_pooling"} (or \code{"gp"}, for
-the intercepts).}
+components are emptied (see \code{batch_weight_prior}): values below about 5
+stop emptying them. Only used if \code{batch_weight_prior} is
+\code{"partial_pooling"} (or \code{"gp"}). Under \code{"gp"} this one
+number is also the prior standard deviation of the Matern intercepts and of
+the diffuse level and slope of the \code{"rw1"} and \code{"rw2"} kernels;
+it is not a separate argument for each role.}
 
 \item{column_type}{Only used if \code{type} is 'MVN_MIXED': a P-vector, 0
 for a continuous column, 1 for a binary column observed via a probit

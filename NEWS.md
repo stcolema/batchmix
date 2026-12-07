@@ -21,6 +21,10 @@
 
 ## New
 
+* Documentation for `pp_mu_prior_sd`: a simulation over 2 to 4 true clusters and `K_max` of 5, 8 and 12
+  (`inst/experiments/partial_pooling_overfit_20261207_0600.R`) found that surplus components stay mostly empty at
+  the default 10 and at 5, and that values of 2.5 or below stop emptying them. The default is unchanged. Under
+  `"gp"` the same number is also the sd of the Matern intercepts and of the `rw1`/`rw2` level and slope.
 * `gp_sd_prior = "pc"` (with `gp_sd_upper`) in `fitBatchMix()`/`runBatchMix()` puts a penalised-complexity prior
   (Simpson et al., 2017), an exponential prior on the GP standard deviation with its base model at zero, in place of
   the default Inverse-Gamma prior on the variance. With no batch effect and 80 items per batch it roughly halved the
