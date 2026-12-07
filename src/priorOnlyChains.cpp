@@ -229,6 +229,8 @@ Rcpp::List partialPoolingWeightChain(
 //' @param tau_pc_rate If positive, an Exponential prior with this rate on the
 //' GP standard deviation (penalised-complexity) in place of the Inverse-Gamma
 //' prior on its variance.
+//' @param use_pg K = 2 only: update the logit difference exactly by Polya-gamma
+//' augmentation instead of ESS or the random walk.
 //' @return A list with the \code{eta} trace (B x K x n_iter),
 //' \code{eta_count}, the traces of the hyperparameters and the shape and rate
 //' of their priors.
@@ -248,7 +250,8 @@ Rcpp::List gpWeightChain(
   double hyper_pw = 0.1,
   bool use_ess = false,
   bool ess_split_level = false,
-  double tau_pc_rate = 0.0
+  double tau_pc_rate = 0.0,
+  bool use_pg = false
 ) {
   // The sampler's constructor needs at least one item; two dummy items are
   // dropped again below so that no batch carries any data.
@@ -264,6 +267,7 @@ Rcpp::List gpWeightChain(
   s.gp_use_ess = use_ess;
   s.gp_ess_split_level = ess_split_level;
   s.gp_tau_pc_rate = tau_pc_rate;
+  s.gp_use_pg = use_pg;
   s.labels = arma::zeros<arma::uvec>(0);
   s.batch_vec = arma::zeros<arma::uvec>(0);
   s.N_b = arma::zeros<arma::uvec>(B);
@@ -523,6 +527,7 @@ Rcpp::List priorOnlyInteractionChain(
 //' scale (Metropolis-Hastings, window \code{hyper_pw}).
 //' @param ess_split_level As in \code{gpWeightChain()}.
 //' @param tau_pc_rate As in \code{gpWeightChain()}.
+//' @param use_pg As in \code{gpWeightChain()}.
 //' @return A list with the \code{eta} trace (B x K x n_iter),
 //' \code{eta_count}, the hyperparameter traces and their priors, and the
 //' number of accepted hyperparameter moves.
@@ -544,7 +549,8 @@ Rcpp::List gpWeightChainData(
   bool sample_hyperparameters = false,
   double hyper_pw = 0.3,
   bool ess_split_level = false,
-  double tau_pc_rate = 0.0
+  double tau_pc_rate = 0.0,
+  bool use_pg = false
 ) {
   uword N = labels.n_elem;
   arma::mat X = arma::randn<arma::mat>(N, 2);
@@ -558,6 +564,7 @@ Rcpp::List gpWeightChainData(
   s.gp_use_ess = use_ess;
   s.gp_ess_split_level = ess_split_level;
   s.gp_tau_pc_rate = tau_pc_rate;
+  s.gp_use_pg = use_pg;
 
   cube eta_trace(B, K, n_iter);
   vec tau2_trace(n_iter), length_trace(n_iter);

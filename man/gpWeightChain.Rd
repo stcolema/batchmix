@@ -18,7 +18,8 @@ gpWeightChain(
   hyper_pw = 0.1,
   use_ess = FALSE,
   ess_split_level = FALSE,
-  tau_pc_rate = 0
+  tau_pc_rate = 0,
+  use_pg = FALSE
 )
 }
 \arguments{
@@ -50,6 +51,9 @@ diffuse level and slope separately from the rest of the process.}
 \item{tau_pc_rate}{If positive, an Exponential prior with this rate on the
 GP standard deviation (penalised-complexity) in place of the Inverse-Gamma
 prior on its variance.}
+
+\item{use_pg}{K = 2 only: update the logit difference exactly by Polya-gamma
+augmentation instead of ESS or the random walk.}
 }
 \value{
 A list with the \code{eta} trace (B x K x n_iter),

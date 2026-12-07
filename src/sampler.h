@@ -275,6 +275,11 @@ public:
   // predict_mode, where a single conditional entry moves. ESS has no step
   // size and always moves, so it leaves eta_count untouched.
   bool gp_use_ess = false;
+  // K = 2 only: update the logit difference (the only thing the likelihood
+  // sees) exactly, from its Gaussian conditional given Polya-gamma auxiliary
+  // variables (Polson, Scott and Windle, 2013), and redraw the logit sum from
+  // its prior. Takes precedence over gp_use_ess; not used in predict_mode.
+  bool gp_use_pg = false;
   // If > 0, tau (= sqrt(gp_tau2)) has an Exponential(gp_tau_pc_rate) prior, the
   // penalised-complexity prior with the base model tau = 0 (Simpson et al.
   // 2017), instead of the Inverse-Gamma prior on tau2.

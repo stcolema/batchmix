@@ -63,8 +63,10 @@
 #' step size and is not auto-tuned (for the \code{"rw1"} and \code{"rw2"}
 #' kernels the diffuse level and slope are updated separately from the rest of
 #' the process); or \code{"rw"}, a block random-walk Metropolis-Hastings step per
-#' class with proposal window \code{eta_proposal_window}. Predicting a new
-#' batch always uses the random walk.
+#' class with proposal window \code{eta_proposal_window}; or \code{"pg"}, for
+#' two classes only (\code{K_max = 2}), an exact Gaussian update of the logit
+#' difference given Polya-gamma auxiliary variables (Polson, Scott and Windle,
+#' 2013). Predicting a new batch always uses the random walk.
 #' @param auto_tune Logical; if \code{TRUE} (the default), every proposal
 #' window above is adapted during the first \code{n_burn} iterations via
 #' Robbins-Monro diminishing adaptation, instead of staying fixed at the
@@ -97,7 +99,7 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
                             s_scale_proposal_window = 0.1,
                             auto_tune = TRUE,
                             n_burn = NULL,
-                            gp_sampler = c("ess", "rw")) {
+                            gp_sampler = c("ess", "rw", "pg")) {
   gp_sampler <- match.arg(gp_sampler)
   control <- list(
     mu_proposal_window = mu_proposal_window,

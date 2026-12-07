@@ -259,6 +259,16 @@ batchCorrectedPosteriorMean <- function(X_t, labels, batch_vec, B, mu, mean_sum,
     .Call('_batchmix_batchCorrectedPosteriorMean', PACKAGE = 'batchmix', X_t, labels, batch_vec, B, mu, mean_sum, cov, cov_comb_inv)
 }
 
+#' Polya-gamma draws (internal; used to test the sampler)
+#' @param n_draws Number of draws.
+#' @param h Integer shape.
+#' @param z Tilting parameter.
+#' @return A vector of PG(h, z) draws.
+#' @keywords internal
+rpgDraws <- function(n_draws, h, z) {
+    .Call('_batchmix_rpgDraws', PACKAGE = 'batchmix', n_draws, h, z)
+}
+
 #' @title Greedy refinement of a clustering under the VI lower bound
 #' @description Starting from \code{init}, repeatedly moves single items to
 #' the cluster (or to a new singleton) that most reduces
@@ -576,12 +586,14 @@ partialPoolingWeightChain <- function(labels, batch_vec, K, B, n_iter, mu, tau2,
 #' @param tau_pc_rate If positive, an Exponential prior with this rate on the
 #' GP standard deviation (penalised-complexity) in place of the Inverse-Gamma
 #' prior on its variance.
+#' @param use_pg K = 2 only: update the logit difference exactly by Polya-gamma
+#' augmentation instead of ESS or the random walk.
 #' @return A list with the \code{eta} trace (B x K x n_iter),
 #' \code{eta_count}, the traces of the hyperparameters and the shape and rate
 #' of their priors.
 #' @keywords internal
-gpWeightChain <- function(K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters = FALSE, hyper_pw = 0.1, use_ess = FALSE, ess_split_level = FALSE, tau_pc_rate = 0.0) {
-    .Call('_batchmix_gpWeightChain', PACKAGE = 'batchmix', K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters, hyper_pw, use_ess, ess_split_level, tau_pc_rate)
+gpWeightChain <- function(K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters = FALSE, hyper_pw = 0.1, use_ess = FALSE, ess_split_level = FALSE, tau_pc_rate = 0.0, use_pg = FALSE) {
+    .Call('_batchmix_gpWeightChain', PACKAGE = 'batchmix', K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, sample_hyperparameters, hyper_pw, use_ess, ess_split_level, tau_pc_rate, use_pg)
 }
 
 #' @title Prior-only chain for the plain MVN and MVT samplers (internal)
@@ -643,12 +655,13 @@ priorOnlyInteractionChain <- function(type, P, K, B, n_iter, gamma_pw, a_gamma, 
 #' scale (Metropolis-Hastings, window \code{hyper_pw}).
 #' @param ess_split_level As in \code{gpWeightChain()}.
 #' @param tau_pc_rate As in \code{gpWeightChain()}.
+#' @param use_pg As in \code{gpWeightChain()}.
 #' @return A list with the \code{eta} trace (B x K x n_iter),
 #' \code{eta_count}, the hyperparameter traces and their priors, and the
 #' number of accepted hyperparameter moves.
 #' @keywords internal
-gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters = FALSE, hyper_pw = 0.3, ess_split_level = FALSE, tau_pc_rate = 0.0) {
-    .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters, hyper_pw, ess_split_level, tau_pc_rate)
+gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters = FALSE, hyper_pw = 0.3, ess_split_level = FALSE, tau_pc_rate = 0.0, use_pg = FALSE) {
+    .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters, hyper_pw, ess_split_level, tau_pc_rate, use_pg)
 }
 
 #' @title Sample semi-supervised MVN Mixture model

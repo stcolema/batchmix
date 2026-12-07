@@ -336,6 +336,9 @@ batchSemiSupervisedMixtureModel <- function(X,
   if (!is.numeric(kappa) || length(kappa) != 1L || !is.finite(kappa) || kappa <= 0) {
     stop("kappa must be a single positive number.")
   }
+  if (identical(control$gp_sampler, "pg") && identical(batch_weight_prior, "gp") && K_max != 2) {
+    stop("gp_sampler = \"pg\" needs exactly two classes (K_max = 2); use \"ess\" otherwise.")
+  }
   gp_sd_prior <- match.arg(gp_sd_prior)
   gp_tau_pc_rate <- .gpPCRate(gp_sd_prior, gp_sd_upper, gp_kernel)
   if (is.null(gp_tau2)) {
@@ -436,6 +439,7 @@ batchSemiSupervisedMixtureModel <- function(X,
     gp_kernel_type = gp_kernel_type,
     eta_proposal_window = eta_proposal_window,
     gp_use_ess = identical(control$gp_sampler, "ess"),
+    gp_use_pg = identical(control$gp_sampler, "pg"),
     gp_tau_pc_rate = gp_tau_pc_rate,
     sample_gp_hyperparameters = sample_gp_hyperparameters,
     gp_hyperparameter_proposal_window = gp_hyperparameter_proposal_window,

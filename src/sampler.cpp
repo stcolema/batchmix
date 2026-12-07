@@ -673,7 +673,8 @@ void sampler::updateGPWeights() {
   // Split-level ESS set-up: eta_k = H theta_k + w_k, theta_k ~ N(0, diag(V)),
   // w_k ~ N(0, Sigma_w) with Sigma_w the kernel without its level and slope
   // terms (same jitter), so H V H' + Sigma_w equals the full covariance.
-  const bool split_level = gp_use_ess && gp_ess_split_level && gp_kernel_type != 0 && !predict_mode;
+  const bool use_pg = gp_use_pg && K == 2 && !predict_mode;
+  const bool split_level = !use_pg && gp_use_ess && gp_ess_split_level && gp_kernel_type != 0 && !predict_mode;
   mat H, L_w;
   vec V;
   if(split_level) {
@@ -697,7 +698,38 @@ void sampler::updateGPWeights() {
     }
   }
 
-  for(uword k = 0; k < K; k++) {
+  if(use_pg) {
+    // d_b = eta_b0 - eta_b1 is the only function of the logits in the
+    // likelihood: w_b0 = 1 / (1 + exp(-d_b)), so the counts are binomial in
+    // logit(w_b0). With omega_b ~ PG(N_b, d_b), d | omega is Gaussian with
+    // precision Sigma_d^-1 + diag(omega), Sigma_d = 2 Sigma (the two classes
+    // have independent GP priors with the same covariance), prior mean
+    // gp_beta(0) - gp_beta(1) and linear term kappa_b = n_b0 - N_b / 2. The
+    // sum s = eta_.0 + eta_.1 is independent of d under the prior and absent
+    // from the likelihood, so it is redrawn from its prior N(beta_0 + beta_1,
+    // 2 Sigma); eta_.0 = (s + d) / 2, eta_.1 = (s - d) / 2.
+    vec d = eta_logit.col(0) - eta_logit.col(1);
+    vec omega(B);
+    for(uword b = 0; b < B; b++) {
+      omega(b) = rpgInt(N_b(b), d(b));
+    }
+    vec kappa_b = count_bk.col(0) - 0.5 * N_b_d;
+    mat L_inv = arma::solve(L, arma::eye<mat>(B, B));
+    mat prior_prec = 0.5 * L_inv.t() * L_inv;
+    prior_prec = 0.5 * (prior_prec + prior_prec.t());
+    vec m_d = (gp_beta(0) - gp_beta(1)) * ones_B;
+    mat Q = prior_prec;
+    Q.diag() += omega;
+    mat Lq = arma::chol(Q, "lower");
+    vec rhs = kappa_b + prior_prec * m_d;
+    vec d_mean = arma::solve(arma::trimatu(Lq.t()), arma::solve(arma::trimatl(Lq), rhs));
+    vec d_new = d_mean + arma::solve(arma::trimatu(Lq.t()), randn<vec>(B));
+    vec s_new = (gp_beta(0) + gp_beta(1)) * ones_B + std::sqrt(2.0) * (L * randn<vec>(B));
+    eta_logit.col(0) = 0.5 * (s_new + d_new);
+    eta_logit.col(1) = 0.5 * (s_new - d_new);
+  }
+
+  for(uword k = 0; k < (use_pg ? 0 : K); k++) {
 
     if(split_level) {
       mat eta_try = eta_logit;

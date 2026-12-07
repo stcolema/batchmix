@@ -650,3 +650,118 @@ double meanAcceptanceOccupied(
   }
   return (n_occupied > 0) ? total / (double) n_occupied : fallback;
 };
+
+
+// -----------------------------------------------------------------------------
+// Polya-gamma sampling
+// -----------------------------------------------------------------------------
+namespace {
+
+const double PG_TRUNC = 0.64;
+
+// n-th term of the alternating series for the density of J*(1, 0)
+inline double pgSeriesTerm(int n, double x) {
+  double k = (n + 0.5) * M_PI;
+  if(x <= PG_TRUNC) {
+    return k * std::pow(2.0 / (M_PI * x), 1.5) * std::exp(-2.0 * (n + 0.5) * (n + 0.5) / x);
+  }
+  return k * std::exp(-0.5 * k * k * x);
+}
+
+// Probability that the draw comes from the exponential (right) tail
+double pgRightTailProb(double z) {
+  double t = PG_TRUNC;
+  double fz = M_PI * M_PI / 8.0 + 0.5 * z * z;
+  double b = std::sqrt(1.0 / t) * (t * z - 1.0);
+  double a = -std::sqrt(1.0 / t) * (t * z + 1.0);
+  double x0 = std::log(fz) + fz * t;
+  double xb = x0 - z + R::pnorm(b, 0.0, 1.0, 1, 1);
+  double xa = x0 + z + R::pnorm(a, 0.0, 1.0, 1, 1);
+  double qdivp = 4.0 / M_PI * (std::exp(xb) + std::exp(xa));
+  return 1.0 / (1.0 + qdivp);
+}
+
+// Inverse-Gaussian(mean 1/z, shape 1) truncated to (0, t]
+double pgTruncInvGauss(double z, double t) {
+  z = std::fabs(z);
+  double mu = 1.0 / z;
+  double x = t + 1.0;
+  if(mu > t) {
+    double alpha = 0.0;
+    while(R::unif_rand() > alpha) {
+      double e1 = R::exp_rand(), e2 = R::exp_rand();
+      while(e1 * e1 > 2.0 * e2 / t) {
+        e1 = R::exp_rand();
+        e2 = R::exp_rand();
+      }
+      x = t / ((1.0 + t * e1) * (1.0 + t * e1));
+      alpha = std::exp(-0.5 * z * z * x);
+    }
+  } else {
+    while(x > t) {
+      double y = R::norm_rand();
+      y *= y;
+      double mu_y = mu * y;
+      x = mu + 0.5 * mu * mu_y - 0.5 * mu * std::sqrt(4.0 * mu_y + mu_y * mu_y);
+      if(R::unif_rand() > mu / (mu + x)) {
+        x = mu * mu / x;
+      }
+    }
+  }
+  return x;
+}
+
+} // namespace
+
+double rpg1(double z) {
+  z = std::fabs(z) * 0.5;
+  double fz = M_PI * M_PI / 8.0 + 0.5 * z * z;
+  double p_right = pgRightTailProb(z);
+  while(true) {
+    double x;
+    if(R::unif_rand() < p_right) {
+      x = PG_TRUNC + R::exp_rand() / fz;
+    } else {
+      x = pgTruncInvGauss(z, PG_TRUNC);
+    }
+    double s = pgSeriesTerm(0, x);
+    double y = R::unif_rand() * s;
+    int n = 0;
+    bool accepted = false;
+    while(true) {
+      n++;
+      if(n % 2 == 1) {
+        s -= pgSeriesTerm(n, x);
+        if(y <= s) { accepted = true; break; }
+      } else {
+        s += pgSeriesTerm(n, x);
+        if(y > s) break;
+      }
+      if(n > 1000) break;
+    }
+    if(accepted) return 0.25 * x;
+  }
+}
+
+double rpgInt(uword h, double z) {
+  double total = 0.0;
+  for(uword i = 0; i < h; i++) {
+    total += rpg1(z);
+  }
+  return total;
+}
+
+//' Polya-gamma draws (internal; used to test the sampler)
+//' @param n_draws Number of draws.
+//' @param h Integer shape.
+//' @param z Tilting parameter.
+//' @return A vector of PG(h, z) draws.
+//' @keywords internal
+// [[Rcpp::export]]
+arma::vec rpgDraws(arma::uword n_draws, arma::uword h, double z) {
+  arma::vec out(n_draws);
+  for(uword i = 0; i < n_draws; i++) {
+    out(i) = rpgInt(h, z);
+  }
+  return out;
+}

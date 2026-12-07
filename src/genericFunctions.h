@@ -356,4 +356,13 @@ double meanAcceptanceOccupied(
   double fallback
 );
 
+
+// Polya-gamma random variates (Polson, Scott and Windle, 2013), used by the
+// exact Gaussian update of the K = 2 GP batch-weight logits.
+// rpg1(z): one PG(1, z) draw, by the Devroye-type method of Polson et al.
+// (alternating series on a truncated inverse-Gaussian / exponential
+// mixture). rpgInt(h, z): PG(h, z) for integer h, as the sum of h PG(1, z).
+double rpg1(double z);
+double rpgInt(arma::uword h, double z);
+
 #endif /* GENFUN_H */

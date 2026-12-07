@@ -20,7 +20,8 @@ gpWeightChainData(
   sample_hyperparameters = FALSE,
   hyper_pw = 0.3,
   ess_split_level = FALSE,
-  tau_pc_rate = 0
+  tau_pc_rate = 0,
+  use_pg = FALSE
 )
 }
 \arguments{
@@ -36,6 +37,8 @@ scale (Metropolis-Hastings, window \code{hyper_pw}).}
 \item{ess_split_level}{As in \code{gpWeightChain()}.}
 
 \item{tau_pc_rate}{As in \code{gpWeightChain()}.}
+
+\item{use_pg}{As in \code{gpWeightChain()}.}
 }
 \value{
 A list with the \code{eta} trace (B x K x n_iter),
