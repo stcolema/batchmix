@@ -634,11 +634,14 @@ priorOnlyInteractionChain <- function(type, P, K, B, n_iter, gamma_pw, a_gamma, 
 #' @param K,B,n_iter,coords,kernel_type,tau2,length_scale,level_sd,eta_pw
 #' As in \code{gpWeightChain()}.
 #' @param use_ess Use elliptical slice sampling.
-#' @return A list with the \code{eta} trace (B x K x n_iter) and
-#' \code{eta_count}.
+#' @param sample_hyperparameters,hyper_pw Update the GP variance and length
+#' scale (Metropolis-Hastings, window \code{hyper_pw}).
+#' @return A list with the \code{eta} trace (B x K x n_iter),
+#' \code{eta_count}, the hyperparameter traces and their priors, and the
+#' number of accepted hyperparameter moves.
 #' @keywords internal
-gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess) {
-    .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess)
+gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters = FALSE, hyper_pw = 0.3) {
+    .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters, hyper_pw)
 }
 
 #' @title Sample semi-supervised MVN Mixture model

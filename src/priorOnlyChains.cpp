@@ -510,8 +510,11 @@ Rcpp::List priorOnlyInteractionChain(
 //' @param K,B,n_iter,coords,kernel_type,tau2,length_scale,level_sd,eta_pw
 //' As in \code{gpWeightChain()}.
 //' @param use_ess Use elliptical slice sampling.
-//' @return A list with the \code{eta} trace (B x K x n_iter) and
-//' \code{eta_count}.
+//' @param sample_hyperparameters,hyper_pw Update the GP variance and length
+//' scale (Metropolis-Hastings, window \code{hyper_pw}).
+//' @return A list with the \code{eta} trace (B x K x n_iter),
+//' \code{eta_count}, the hyperparameter traces and their priors, and the
+//' number of accepted hyperparameter moves.
 //' @keywords internal
 // [[Rcpp::export]]
 Rcpp::List gpWeightChainData(
@@ -526,7 +529,9 @@ Rcpp::List gpWeightChainData(
   double length_scale,
   double level_sd,
   double eta_pw,
-  bool use_ess
+  bool use_ess,
+  bool sample_hyperparameters = false,
+  double hyper_pw = 0.3
 ) {
   uword N = labels.n_elem;
   arma::mat X = arma::randn<arma::mat>(N, 2);
@@ -536,16 +541,26 @@ Rcpp::List gpWeightChainData(
   priorOnlyLKJSampler s(K, B, 0.3, 1.0, 5.0, 0.3, 5.0, labels, batch_vec,
     concentration, X, fixed, 0.01, 3.0, 1.0, false, 1.0);
   s.initialiseBatchWeightPrior(2, coords, tau2, length_scale,
-    eta_pw, false, 0.1, 2.0, 1.0, level_sd, kernel_type);
+    eta_pw, sample_hyperparameters, hyper_pw, 2.0, 1.0, level_sd, kernel_type);
   s.gp_use_ess = use_ess;
 
   cube eta_trace(B, K, n_iter);
+  vec tau2_trace(n_iter), length_trace(n_iter);
   for(uword it = 0; it < n_iter; it++) {
     s.updateWeights();
     eta_trace.slice(it) = s.eta_logit;
+    tau2_trace(it) = s.gp_tau2;
+    length_trace(it) = s.gp_length_scale;
   }
   return Rcpp::List::create(
     Rcpp::Named("eta") = eta_trace,
-    Rcpp::Named("eta_count") = conv_to<vec>::from(s.eta_count)
+    Rcpp::Named("eta_count") = conv_to<vec>::from(s.eta_count),
+    Rcpp::Named("gp_tau2") = tau2_trace,
+    Rcpp::Named("gp_length_scale") = length_trace,
+    Rcpp::Named("gp_tau2_prior_shape") = s.gp_tau2_prior_shape,
+    Rcpp::Named("gp_tau2_prior_rate") = s.gp_tau2_prior_rate,
+    Rcpp::Named("gp_length_scale_prior_shape") = s.gp_length_scale_prior_shape,
+    Rcpp::Named("gp_length_scale_prior_rate") = s.gp_length_scale_prior_rate,
+    Rcpp::Named("gp_hyperparameter_count") = s.gp_hyperparameter_count
   );
 }
