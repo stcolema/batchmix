@@ -25,7 +25,7 @@
   sampling (Murray, Adams and MacKay, 2010) instead of the block random walk. The default stays `"rw"`. On a
   benchmark with labels held fixed (`inst/experiments/gp_ess_benchmark_v3_20261206_2231.R`, 18 settings, 3 seeds)
   ESS had the higher median effective sample size per second in 17 settings, by a median factor of about 3 for the
-  Matern and `rw1` kernels and 1.5 for `rw2`. It has no step size, so `eta_proposal_window` is not tuned or used.
+  Matern and `rw1` kernels and 1.5 for `rw2`. It has no step size, so `eta_proposal_window` is not tuned or used. For `rw1`/`rw2` the diffuse level and slope are updated separately from the rest of the process (`inst/experiments/gp_split_level_mixing_20261207_0300.R`: `rw1` minimum bulk ESS of the batch proportions 6 to 37, `rw2` unchanged); simulation-based calibration passes for both kernels (`gp_sbc3_20261207_0320.R`).
 
 ## Fixes
 

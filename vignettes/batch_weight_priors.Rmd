@@ -175,7 +175,9 @@ random-walk update moves through that correlated space slowly.
 
 Elliptical slice sampling (Murray, Adams and MacKay, 2010) proposes along an
 ellipse built from the GP prior itself, so it needs no step size.
-`batchmixControl(gp_sampler = "ess")` switches the update to it. On this fit
+`batchmixControl(gp_sampler = "ess")` switches the update to it. For the
+`"rw1"` and `"rw2"` kernels it also updates their diffuse level and slope
+separately from the rest of the process, which the ellipse handles badly. On this fit
 it lowers the largest per-batch $\hat{R}$ to `r round(rhat_gp_ess, 2)`, an
 improvement that does not reach convergence: it is a better sampler, not a
 cure. In a benchmark with the labels held fixed (18 settings, three seeds;
@@ -184,7 +186,10 @@ second in 17 settings, by a median factor of about 3 for the Matern and
 `"rw1"` kernels and 1.5 for `"rw2"`, the smoothest kernel. The gain shrinks to
 about 1.1 to 1.5 with 30 batches of 500 items, where both samplers return only
 a handful of effective draws; in only 2 of the 18 settings did both samplers
-reach 100, so read the factors as indicative, not precise. Treat GP estimates as unconverged until their
+reach 100, so read the factors as indicative, not precise. Those factors predate the
+level/slope split; in a separate benchmark (12 simulated epidemics, 12
+batches, labels known) the split raised the median minimum effective sample size of the batch proportions from
+about 6 to 37 for `"rw1"`, and left it near 4 for `"rw2"`. Treat GP estimates as unconverged until their
 per-batch $\hat{R}$ is close to 1, and fall back on partial pooling if a run
 of practical length does not get there. The rest of this vignette shows the GP
 (with the default sampler) for comparison but draws conclusions from the
