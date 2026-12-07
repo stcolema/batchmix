@@ -1,0 +1,4 @@
+Matern  InvGamma(2,4):  P(tau2<0.25)= 1.91e-06  P(tau2<1)= 0.0916  5%/50% quantile: 0.843 2.38 
+rw1     InvGamma(2,20): P(tau2<1)= 4.33e-08  P(tau2<4)= 0.0404  5%/50% quantile: 4.22 11.9 
+rw2     InvGamma(2,1500): P(tau2<100)= 4.89e-06  5%/50% quantile: 316 894 
+rw1 sd of the change in logit over the whole span (= sqrt(tau2)) at 5% / 50% prior quantiles: 2.05 3.45 
