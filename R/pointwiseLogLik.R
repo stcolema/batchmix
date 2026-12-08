@@ -285,7 +285,7 @@ pointwiseLogLik <- function(object, X, batch_vec, burn = NULL, fixed = NULL) {
   for (i in seq_along(index)) {
     r <- index[i]
     mean_sum <- matrix(ch$mean_sum[, , r], nrow = P) # P x (K * B), cell k * B + b
-    cov_comb <- matrix(ch$cov_comb[, , r], nrow = P) # P x (P * K * B)
+    cov_comb <- .covCombFromDraws(ch$covariance, ch$batch_scale, r, P, K, B) # P x (P * K * B)
     for (g in groups) {
       b <- g$batch
       o <- g$observed

@@ -26,7 +26,7 @@ should ordinarily be applied first (see \code{\link{processMCMCChain}}).}
 \value{
 \code{mcmc_output} with \code{samples} and every present
 cluster-indexed array (\code{means}, \code{covariance}, \code{mean_sum},
-\code{cov_comb}, \code{weights}, \code{t_df}, \code{gamma}, \code{w_batch},
+\code{weights}, \code{t_df}, \code{gamma}, \code{w_batch},
 \code{eta_logit}, \code{pp_mu}, \code{pp_tau2}, \code{gp_beta},
 \code{alloc}) permuted, iteration by iteration, onto the common reference
 labelling. Fields that are absent (e.g. \code{t_df} for a non-MVT fit) are
@@ -39,7 +39,7 @@ with label switching in mixture models", JRSS-B 62(4), and Celeux, Hurn &
 Robert (2000), JASA 95(451)): component 1 in one iteration may correspond
 to component 2 in the next, with no bearing on convergence. Averaging (or
 taking the median of) raw, cluster-indexed quantities across iterations -
-\code{means}, \code{covariance}, \code{mean_sum}, \code{cov_comb},
+\code{means}, \code{covariance}, \code{mean_sum},
 \code{weights}, \code{t_df}, \code{gamma}, \code{w_batch}, \code{alloc} -
 is only valid once every iteration's labels have been aligned to a common
 reference. \code{\link{assessConvergence}}/\code{\link{rankNormalizedRhat}}

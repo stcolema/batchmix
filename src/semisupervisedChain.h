@@ -287,13 +287,21 @@ Rcpp::List runSemisupervisedChain(
     m_saved(P, B, n_saved, arma::fill::zeros),
     cov_saved(P, K * P, n_saved, arma::fill::zeros),
     S_saved(P, B, n_saved, arma::fill::zeros),
-    cov_comb_saved(P, P * K * B, n_saved, arma::fill::zeros),
     alloc(N, K, n_saved, arma::fill::zeros),
     batch_corrected_data(N, P, n_saved, arma::fill::zeros),
-    latent_data(N, P, n_saved, arma::fill::zeros),
     gamma_saved(P, K * B, n_saved, arma::fill::zeros),
     w_batch_saved(B, K, n_saved, arma::fill::zeros),
     eta_logit_saved(B, K, n_saved, arma::fill::zeros);
+
+  // latent_data duplicates the data matrix unless some entry is imputed or
+  // augmented every sweep (missing, censored or binary values), so it is
+  // only stored then; cov_comb is not stored at all, it is rebuilt in R from
+  // `covariance` and `batch_scale` (see .covCombFromDraws()).
+  const bool save_latent = s.items_to_augment.n_elem > 0;
+  arma::cube latent_data;
+  if(save_latent) {
+    latent_data.zeros(N, P, n_saved);
+  }
 
   extras.allocate(n_saved, K);
 
@@ -397,7 +405,6 @@ Rcpp::List runSemisupervisedChain(
       lambda_2_saved(save_int) = s.lambda_2;
 
       cov_saved.slice(save_int) = arma::reshape(arma::mat(s.cov.memptr(), s.cov.n_elem, 1, false), P, P * K);
-      cov_comb_saved.slice(save_int) = arma::reshape(arma::mat(s.cov_comb.memptr(), s.cov_comb.n_elem, 1, false), P, P * K * B);
       gamma_saved.slice(save_int) = arma::reshape(arma::mat(s.gamma.memptr(), s.gamma.n_elem, 1, false), P, K * B);
 
       w_batch_saved.slice(save_int) = s.w_batch;
@@ -413,7 +420,9 @@ Rcpp::List runSemisupervisedChain(
 
       s.updateBatchCorrectedData();
       batch_corrected_data.slice(save_int) = s.Y;
-      latent_data.slice(save_int) = s.X;
+      if(save_latent) {
+        latent_data.slice(save_int) = s.X;
+      }
 
       save_int++;
     }
@@ -426,7 +435,6 @@ Rcpp::List runSemisupervisedChain(
   out["batch_shift"] = m_saved;
   out["batch_scale"] = S_saved;
   out["mean_sum"] = mean_sum_saved;
-  out["cov_comb"] = cov_comb_saved;
   out["weights"] = weights_saved;
   out["mu_acceptance_rate"] = arma::conv_to< arma::vec >::from(s.mu_count) / n_iter;
   out["S_acceptance_rate"] = arma::conv_to< arma::vec >::from(s.S_count) / n_iter;
@@ -436,7 +444,9 @@ Rcpp::List runSemisupervisedChain(
   out["complete_likelihood"] = complete_likelihood;
   out["BIC"] = BIC_record;
   out["batch_corrected_data"] = batch_corrected_data;
-  out["latent_data"] = latent_data;
+  if(save_latent) {
+    out["latent_data"] = latent_data;
+  }
   out["lambda_2"] = lambda_2_saved;
   out["gamma"] = gamma_saved;
   out["tau2_interaction"] = s.tau2_interaction;

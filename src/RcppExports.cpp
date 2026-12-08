@@ -12,12 +12,12 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // createSimilarityMat
-arma::mat createSimilarityMat(arma::umat allocations);
+arma::mat createSimilarityMat(const arma::umat& allocations);
 RcppExport SEXP _batchmix_createSimilarityMat(SEXP allocationsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< arma::umat >::type allocations(allocationsSEXP);
+    Rcpp::traits::input_parameter< const arma::umat& >::type allocations(allocationsSEXP);
     rcpp_result_gen = Rcpp::wrap(createSimilarityMat(allocations));
     return rcpp_result_gen;
 END_RCPP
@@ -178,6 +178,17 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< arma::uword >::type h(hSEXP);
     Rcpp::traits::input_parameter< double >::type z(zSEXP);
     rcpp_result_gen = Rcpp::wrap(rpgDraws(n_draws, h, z));
+    return rcpp_result_gen;
+END_RCPP
+}
+// medianOverDraws
+arma::mat medianOverDraws(const arma::cube& x);
+RcppExport SEXP _batchmix_medianOverDraws(SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::cube& >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(medianOverDraws(x));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -618,6 +629,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_batchmix_interactionLogLikDelta", (DL_FUNC) &_batchmix_interactionLogLikDelta, 7},
     {"_batchmix_batchCorrectedPosteriorMean", (DL_FUNC) &_batchmix_batchCorrectedPosteriorMean, 8},
     {"_batchmix_rpgDraws", (DL_FUNC) &_batchmix_rpgDraws, 3},
+    {"_batchmix_medianOverDraws", (DL_FUNC) &_batchmix_medianOverDraws, 1},
     {"_batchmix_minVIGreedyRefine", (DL_FUNC) &_batchmix_minVIGreedyRefine, 3},
     {"_batchmix_gammaLogLikelihood", (DL_FUNC) &_batchmix_gammaLogLikelihood, 3},
     {"_batchmix_invGammaLogLikelihood", (DL_FUNC) &_batchmix_invGammaLogLikelihood, 3},

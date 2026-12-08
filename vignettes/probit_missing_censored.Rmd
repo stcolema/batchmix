@@ -187,16 +187,19 @@ package is then required), which is slow for many items and draws.
 The binary columns' scales are fixed, but the continuous columns' scales
 share the identification problem described in the `covariance_models`
 vignette: only within-batch covariances are identified. Read correlations
-from the within-batch covariance draws, `cov_comb`. Its first $P \times P$
-block is cluster 1 in batch 1:
+from the within-batch covariance, the cluster covariance with its diagonal
+multiplied by the batch scale. For cluster 1 in batch 1 it is built from the
+`covariance` and `batch_scale` draws:
 
 ```{r correlations}
 chains <- processMCMCChains(fit, burn)
 pairs <- which(upper.tri(diag(P)), arr.ind = TRUE)
 correlation_draws <- do.call(rbind, lapply(chains, function(chain) {
-  t(apply(chain$cov_comb[, seq_len(P), , drop = FALSE], 3, function(s) {
-    cov2cor(s)[pairs]
-  }))
+  t(vapply(seq_len(dim(chain$covariance)[3]), function(i) {
+    S_11 <- chain$covariance[, seq_len(P), i]
+    diag(S_11) <- diag(S_11) * chain$batch_scale[, 1, i]
+    cov2cor(S_11)[pairs]
+  }, numeric(nrow(pairs))))
 }))
 data.frame(
   pair = paste(colnames(X)[pairs[, 1]], colnames(X)[pairs[, 2]], sep = " / "),
@@ -255,7 +258,7 @@ convergence diagnostics cannot detect.
   report $\hat{R}$.
 - Check the fit with statistics the model does not fit directly, such as
   joint proportions of binary calls and the fraction below a limit.
-- Report within-batch correlations, with intervals, from `cov_comb`.
+- Report within-batch correlations, with intervals, from `covariance` and `batch_scale`.
 
 ## References
 

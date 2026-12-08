@@ -446,7 +446,7 @@ void mvnSamplerSeparationStrategy::rMHStep() {
 
       // Accept or reject
       u = arma::randu();
-      acceptance_prob = std::min(1.0, std::exp(proposed_model_score - current_model_score));
+      acceptance_prob = mhAcceptProb(proposed_model_score - current_model_score);
 
     }
     if( (u < acceptance_prob) || (N_k(k) == 0) ){
@@ -667,7 +667,7 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
       
       // Accept or reject
       u = arma::randu();
-      acceptance_prob = std::min(1.0, std::exp(proposed_model_score - current_model_score));
+      acceptance_prob = mhAcceptProb(proposed_model_score - current_model_score);
       
       // Rcpp::Rcout << "\n\nSIGMA MH: acceptance probability calculated.";
       

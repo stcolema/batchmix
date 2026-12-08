@@ -6,7 +6,7 @@
 #' Robert (2000), JASA 95(451)): component 1 in one iteration may correspond
 #' to component 2 in the next, with no bearing on convergence. Averaging (or
 #' taking the median of) raw, cluster-indexed quantities across iterations -
-#' \code{means}, \code{covariance}, \code{mean_sum}, \code{cov_comb},
+#' \code{means}, \code{covariance}, \code{mean_sum},
 #' \code{weights}, \code{t_df}, \code{gamma}, \code{w_batch}, \code{alloc} -
 #' is only valid once every iteration's labels have been aligned to a common
 #' reference. \code{\link{assessConvergence}}/\code{\link{rankNormalizedRhat}}
@@ -46,7 +46,7 @@
 #' \code{NULL} (fits from earlier versions) no component is held in place.
 #' @return \code{mcmc_output} with \code{samples} and every present
 #' cluster-indexed array (\code{means}, \code{covariance}, \code{mean_sum},
-#' \code{cov_comb}, \code{weights}, \code{t_df}, \code{gamma}, \code{w_batch},
+#' \code{weights}, \code{t_df}, \code{gamma}, \code{w_batch},
 #' \code{eta_logit}, \code{pp_mu}, \code{pp_tau2}, \code{gp_beta},
 #' \code{alloc}) permuted, iteration by iteration, onto the common reference
 #' labelling. Fields that are absent (e.g. \code{t_df} for a non-MVT fit) are
@@ -96,7 +96,6 @@ relabelChain <- function(mcmc_output, K_max = mcmc_output[["K_max"]],
   has_weights <- !is.null(mcmc_output[["weights"]])
   has_t_df <- !is.null(mcmc_output[["t_df"]])
   has_mean_sum <- !is.null(mcmc_output[["mean_sum"]])
-  has_cov_comb <- !is.null(mcmc_output[["cov_comb"]])
   has_gamma <- !is.null(mcmc_output[["gamma"]]) && isTRUE(mcmc_output[["include_interaction"]])
   has_w_batch <- !is.null(mcmc_output[["w_batch"]]) &&
     !is.null(mcmc_output[["weight_prior_type"]]) && mcmc_output[["weight_prior_type"]] > 0
@@ -166,17 +165,6 @@ relabelChain <- function(mcmc_output, K_max = mcmc_output[["K_max"]],
         integer(B)
       ))
       mcmc_output[["mean_sum"]][, , t] <- mcmc_output[["mean_sum"]][, block_cols, t]
-    }
-
-    if (has_cov_comb) {
-      # cov_comb's block for (cluster k, batch b) is P columns wide at the
-      # same kb = (k-1)*B + b block position as mean_sum, i.e. contiguous
-      # (B*P)-wide blocks, one per cluster.
-      block_cols <- as.vector(vapply(
-        inv_perm, function(k) ((k - 1) * B * P + 1):(k * B * P),
-        integer(B * P)
-      ))
-      mcmc_output[["cov_comb"]][, , t] <- mcmc_output[["cov_comb"]][, block_cols, t]
     }
 
     if (has_gamma) {

@@ -1,5 +1,25 @@
 # batchmix 3.0.0
 
+## Numerics and memory review (20261208)
+
+* **Result size:** a fit no longer stores `cov_comb` (P x P*K*B per saved draw; it dominated the result once
+  P*K*B exceeded N) and stores `latent_data` only when some entry is imputed, censored or binary (otherwise it
+  duplicated `X`). The cluster-by-batch covariance is the cluster covariance with its diagonal multiplied by the
+  batch scale, and is rebuilt on demand from `covariance` and `batch_scale` (identical to the old stored values;
+  `pointwiseLogLik()`, the predictive checks and `processMCMCChain()` use it). `cov_comb_est` is unchanged. Code
+  that read `fit$cov_comb` or `fit$latent_data` of a complete-data MVN/MVT fit must compute them instead.
+* **Hangs and silent corruption removed:** the Polya-gamma and truncated-normal rejection samplers now stop with
+  an error for non-finite inputs and cap their loops (they could loop forever); a NaN Metropolis log-ratio is now
+  rejected (`min(1, exp(NaN))` accepted it); a numerically singular covariance proposal is rejected rather than
+  aborting the fit; an item whose components all have a non-finite log-likelihood is reported instead of being
+  silently labelled 0; the MVT degrees-of-freedom proposal rejects degenerate draws.
+* **Input checks:** constant or numerically collinear columns of `X` now give a clear error (they previously
+  aborted with an `iwishrnd` message), and `MVN_MIXED` rejects infinite entries.
+* **Speed:** `minVI()` caps `max.k` at the largest number of clusters occupied in any draw when `cls.draw` is
+  given (the N/4 default made the unsupervised point estimate roughly O(N^3)); `createSimilarityMat()` makes no
+  per-pair temporaries; `processMCMCChain()` takes draw-wise medians in C++.
+* Golden fixtures were regenerated for the removed fields only; every other element is bit-identical.
+
 ## Vignettes
 
 * All four vignettes are rewritten around a realistic simulated design each, with learning aims up front, the

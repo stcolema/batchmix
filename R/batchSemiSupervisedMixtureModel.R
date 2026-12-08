@@ -204,6 +204,8 @@ batchSemiSupervisedMixtureModel <- function(X,
     stop("The number of rows in X and the number of batch labels are not equal.")
   }
 
+  .checkDataMatrix(X, type)
+
   # Every sampler type now models missing (NaN) entries of X via proper
   # per-sweep Gibbs data augmentation (see mvnSampler::updateLatentData(),
   # mvtSampler::updateLatentData(), mvnSamplerSeparationStrategy::

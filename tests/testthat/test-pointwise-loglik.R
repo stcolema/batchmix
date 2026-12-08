@@ -96,7 +96,7 @@ test_that("a univariate t mixture matches the t density", {
     b <- b0[n]
     terms <- vapply(0:1, function(k) {
       cell <- k * 2 + b
-      sigma <- sqrt(fit$cov_comb[1, cell + 1, r])
+      sigma <- sqrt(.covCombDraw(fit, r)[1, cell + 1])
       mu <- fit$mean_sum[1, cell + 1, r]
       log(fit$w_batch[b + 1, k + 1, r]) +
         stats::dt((x[n] - mu) / sigma, df = fit$t_df[r, k + 1], log = TRUE) - log(sigma)
@@ -127,7 +127,7 @@ test_that("missing entries are integrated out", {
   terms <- vapply(0:(K - 1), function(k) {
     cell <- k * B + b
     log(fit$w_batch[b + 1, k + 1, r]) +
-      stats::dnorm(X_na[1, 1], fit$mean_sum[1, cell + 1, r], sqrt(fit$cov_comb[1, cell * P + 1, r]), log = TRUE)
+      stats::dnorm(X_na[1, 1], fit$mean_sum[1, cell + 1, r], sqrt(.covCombDraw(fit, r)[1, cell * P + 1]), log = TRUE)
   }, numeric(1))
   expect_equal(ll_na[1, 1], max(terms) + log(sum(exp(terms - max(terms)))), tolerance = 1e-10)
 })

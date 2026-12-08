@@ -16,8 +16,10 @@
 #' Defaults to `'avg'`. If `'all'` is passed the three methods are all applied
 #' to return different choices of point clustering.
 #' @param max.k The maximum number of clusters to consider. Only used by the
-#' `'comp'` and `'avg'` methods. Defaults to one-quarter the number of data
-#' points rounded up.
+#' `'comp'`, `'avg'` and `'greedy'` methods. Defaults to one-quarter the number
+#' of data points rounded up, or, if `cls.draw` is supplied, the largest number
+#' of clusters occupied in any draw (at least 2) if that is smaller; the
+#' hierarchical cuts otherwise cost roughly O(N^3).
 #' @returns If `method` is `'all'` returns a matrix of four clusterings, one for
 #' each method and a repeat of that which performs best based on minimising the
 #' Variation of Information between the clustering and the PSM. Otherwise
@@ -70,6 +72,14 @@ minVI <- function(psm,
   method <- match.arg(method, choices = method)
   if (method %in% c("draws", "all") & is.null(cls.draw)) {
     stop("cls.draw must be provided if method=''draws''")
+  }
+
+  # The default cap of N / 4 clusters makes the hierarchical-clustering cuts
+  # scale roughly as O(N^3). When the draws are available, no clustering with
+  # more clusters than the most any draw used is worth considering.
+  if (is.null(max.k) && !is.null(cls.draw)) {
+    k_used <- max(apply(as.matrix(cls.draw), 1, function(x) length(unique(x))))
+    max.k <- max(2L, min(ceiling(dim(psm)[1] / 4), k_used))
   }
 
   if (method == "greedy") {

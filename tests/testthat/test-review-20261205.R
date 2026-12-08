@@ -389,6 +389,8 @@ test_that("predictFromMultipleChains() aligns the chains' labels before pooling 
 test_that("processMCMCChain() trims latent_data and relabels the weight-prior traces (L6)", {
   set.seed(10)
   d <- make_two_class_batches(10, B = 3, P = 2, n_per_batch = 20)
+  # latent_data is only stored when some entry is imputed every sweep.
+  d$X[2, 1] <- NA
   fit <- batchSemiSupervisedMixtureModel(
     d$X, n_iter = 40, thin = 10, initial_labels = d$labels, fixed = d$fixed,
     batch_vec = d$batch_vec, type = "MVN", K_max = 3, verbose = FALSE

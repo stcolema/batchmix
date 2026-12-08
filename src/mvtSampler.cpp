@@ -377,6 +377,12 @@ void mvtSampler::clusterDFMetropolis() {
       // Propose a new value for the degrees of freedom
       t_df_proposed = t_loc + arma::randg( arma::distr_param( (t_df(k) - t_loc) * t_df_proposal_window, 1.0 / t_df_proposal_window) );
       
+      // A degenerate draw (randg underflowing to the boundary t_loc, or
+      // overflowing) has an undefined proposal density: reject it.
+      if(!(std::isfinite(t_df_proposed) && t_df_proposed - t_loc > 1e-10)) {
+        continue;
+      }
+
       // Proposed value
       proposed_pdf_coef = calcPDFCoef(t_df_proposed);
       
@@ -389,7 +395,7 @@ void mvtSampler::clusterDFMetropolis() {
       current_model_score += dfLogKernel(k, t_df(k), pdf_coef(k));
       
       u = arma::randu();
-      acceptance_prob = std::min(1.0, std::exp(proposed_model_score - current_model_score));
+      acceptance_prob = mhAcceptProb(proposed_model_score - current_model_score);
       
     }
     
@@ -448,7 +454,7 @@ void mvtSampler::interactionMetropolis() {
       + prior_proposed - prior_current;
 
     double u = arma::randu();
-    double acceptance_prob = std::min(1.0, std::exp(log_ratio));
+    double acceptance_prob = mhAcceptProb(log_ratio);
 
     if(u < acceptance_prob) {
       for(arma::uword k = 0; k < K; k++) {

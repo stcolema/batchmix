@@ -13,6 +13,14 @@ using namespace arma ;
 // =============================================================================
 // a set of functions used in a few different places
 
+// Metropolis-Hastings acceptance probability from a log ratio. std::min(1,
+// exp(NaN)) is 1, which would accept a proposal whose score is undefined
+// (e.g. an overflowed parameter giving a NaN log-density); a NaN ratio is
+// rejected instead. +Inf accepts and -Inf rejects, as expected.
+inline double mhAcceptProb(double log_ratio) {
+  return std::isnan(log_ratio) ? 0.0 : std::min(1.0, std::exp(log_ratio));
+}
+
 //' @title Impute column means
 //' @description Replaces every NaN entry of X with its column's mean over
 //' the finite entries of that column (0.0 if a column is entirely NaN).

@@ -226,7 +226,7 @@ continueChain <- function(mcmc_output,
   )
   draws_in_cols <- c("pp_mu", "pp_tau2", "gp_beta")
   draws_in_slices <- c(
-    "means", "covariance", "batch_shift", "batch_scale", "mean_sum", "cov_comb",
+    "means", "covariance", "batch_shift", "batch_scale", "mean_sum",
     "alloc", "batch_corrected_data", "latent_data", "gamma", "w_batch", "eta_logit"
   )
 

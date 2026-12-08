@@ -163,10 +163,16 @@ arma::mat sampleLKJCorrelationMatrix(arma::uword P, double eta) {
 //' (the CDF saturates to 1 in floating point). Returns a draw of the
 //' STANDARDISED variable, i.e. already on the (lower - mean)/sd scale.
 double rTruncNormRightTailStd(double alpha) {
+  if(!std::isfinite(alpha)) {
+    Rcpp::stop("rTruncNorm: non-finite truncation bound (is a covariance matrix numerically singular?)");
+  }
   double a_star = 0.5 * (alpha + std::sqrt(alpha * alpha + 4.0));
   double z = 0.0, rho = 0.0;
   bool accepted = false;
-  while(!accepted) {
+  for(int attempt = 0; !accepted; attempt++) {
+    if(attempt > 1000000) {
+      Rcpp::stop("rTruncNorm: tail rejection sampler did not accept in 1e6 attempts");
+    }
     z = alpha - std::log(randu()) / a_star;
     rho = std::exp(-0.5 * std::pow(z - a_star, 2.0));
     accepted = (randu() <= rho);
@@ -189,6 +195,10 @@ double rTruncNormRightTailStd(double alpha) {
 //' @param upper Upper truncation bound (arma::datum::inf for none).
 //' @return A draw from Normal(mean, sd^2) truncated to (lower, upper).
 double rTruncNorm(double mean, double sd, double lower, double upper) {
+
+  if(!(std::isfinite(mean) && std::isfinite(sd) && sd > 0.0)) {
+    Rcpp::stop("rTruncNorm: mean must be finite and sd finite and positive (is a covariance matrix numerically singular?)");
+  }
 
   const double tail_threshold = 5.0;
   bool lower_is_inf = std::isinf(lower);
@@ -714,10 +724,16 @@ double pgTruncInvGauss(double z, double t) {
 } // namespace
 
 double rpg1(double z) {
+  if(!std::isfinite(z)) {
+    Rcpp::stop("rpg1: non-finite tilting parameter (non-finite batch-weight logits)");
+  }
   z = std::fabs(z) * 0.5;
   double fz = M_PI * M_PI / 8.0 + 0.5 * z * z;
   double p_right = pgRightTailProb(z);
-  while(true) {
+  for(int attempt = 0; ; attempt++) {
+    if(attempt > 1000000) {
+      Rcpp::stop("rpg1: no acceptance in 1e6 proposals");
+    }
     double x;
     if(R::unif_rand() < p_right) {
       x = PG_TRUNC + R::exp_rand() / fz;

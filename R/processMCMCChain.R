@@ -156,7 +156,6 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
   new_output$batch_shift <- mcmc_output$batch_shift[, , keep_indices, drop = FALSE]
   new_output$batch_scale <- mcmc_output$batch_scale[, , keep_indices, drop = FALSE]
   new_output$mean_sum <- mcmc_output$mean_sum[, , keep_indices, drop = FALSE]
-  new_output$cov_comb <- mcmc_output$cov_comb[, , keep_indices, drop = FALSE]
 
   new_output$weights <- mcmc_output$weights[keep_indices, , drop = FALSE]
 
@@ -214,9 +213,9 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
   }
 
   if (use_median) {
-    mean_est <- apply(new_output$means, c(1, 2), stats::median)
-    shift_est <- apply(new_output$batch_shift, c(1, 2), stats::median)
-    scale_est <- apply(new_output$batch_scale, c(1, 2), stats::median)
+    mean_est <- medianOverDraws(new_output$means)
+    shift_est <- medianOverDraws(new_output$batch_shift)
+    scale_est <- medianOverDraws(new_output$batch_scale)
   }
 
   if (type == "MVT") {
@@ -234,7 +233,7 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
     cov_est <- rowMeans(new_output$covariance, dims = 2L)
   }
   if (use_median) {
-    cov_est <- apply(new_output$covariance, c(1, 2), stats::median)
+    cov_est <- medianOverDraws(new_output$covariance)
   }
 
   cov_est_better_format <- array(0, c(P, P, K_max))
@@ -256,17 +255,15 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
     mean_sum_est <- rowMeans(new_output$mean_sum, dims = 2L)
   }
   if (use_median) {
-    mean_sum_est <- apply(new_output$mean_sum, c(1, 2), stats::median)
+    mean_sum_est <- medianOverDraws(new_output$mean_sum)
   }
 
   mean_sum_better_format <- array(0, c(P, K_max, B))
 
-  if (use_mean) {
-    cov_comb_est <- rowMeans(new_output$cov_comb, dims = 2L)
-  }
-  if (use_median) {
-    cov_comb_est <- apply(new_output$cov_comb, c(1, 2), stats::median)
-  }
+  cov_comb_est <- .covCombEstimate(
+    new_output$covariance, new_output$batch_scale, P, K_max, B,
+    method = if (use_mean) "mean" else "median"
+  )
 
   cov_comb_better_format <- vector("list", B)
 
@@ -302,7 +299,7 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
     if (use_mean) {
       new_output$gamma_est <- rowMeans(new_output$gamma, dims = 2L)
     } else {
-      new_output$gamma_est <- apply(new_output$gamma, c(1, 2), stats::median)
+      new_output$gamma_est <- medianOverDraws(new_output$gamma)
     }
   }
 
@@ -310,7 +307,7 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
     if (use_mean) {
       new_output$w_batch_est <- rowMeans(new_output$w_batch, dims = 2L)
     } else {
-      new_output$w_batch_est <- apply(new_output$w_batch, c(1, 2), stats::median)
+      new_output$w_batch_est <- medianOverDraws(new_output$w_batch)
     }
   }
 
@@ -319,7 +316,7 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
     inferred_dataset <- rowMeans(new_output$batch_corrected_data, dims = 2L)
   }
   if (use_median) {
-    inferred_dataset <- apply(new_output$batch_corrected_data, c(1, 2), stats::median)
+    inferred_dataset <- medianOverDraws(new_output$batch_corrected_data)
   }
 
   new_output$inferred_dataset <- inferred_dataset

@@ -19,8 +19,10 @@ Defaults to `'avg'`. If `'all'` is passed the three methods are all applied
 to return different choices of point clustering.}
 
 \item{max.k}{The maximum number of clusters to consider. Only used by the
-`'comp'` and `'avg'` methods. Defaults to one-quarter the number of data
-points rounded up.}
+`'comp'`, `'avg'` and `'greedy'` methods. Defaults to one-quarter the number
+of data points rounded up, or, if `cls.draw` is supplied, the largest number
+of clusters occupied in any draw (at least 2) if that is smaller; the
+hierarchical cuts otherwise cost roughly O(N^3).}
 }
 \value{
 If `method` is `'all'` returns a matrix of four clusterings, one for

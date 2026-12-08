@@ -212,12 +212,11 @@ void sampler::updateAllocation() {
       observed_likelihood += comp_prob(labels(n));
     } else {
       max_comp_prob = max(comp_prob);
+      if(!std::isfinite(max_comp_prob)) {
+        Rcpp::stop("updateAllocation: every component has a non-finite log-likelihood for item %d (numerically singular covariance or non-finite parameters)", (int) n + 1);
+      }
       observed_likelihood += max_comp_prob + log(accu(exp(comp_prob - max_comp_prob)));
     }
-
-    // Handle overflow problems and then normalise to convert to probabilities
-    comp_prob = exp(comp_prob - max_comp_prob);
-    comp_prob = comp_prob / sum(comp_prob);
 
     // Prediction and update. The uniform draw is made unconditionally (even
     // for fixed items) so that the RNG draw sequence - and therefore the
@@ -226,6 +225,11 @@ void sampler::updateAllocation() {
     u = randu<double>( );
 
     if(fixed(n) == 0) {
+      // Handle overflow problems and then normalise to convert to
+      // probabilities (max_comp_prob is only set for free items).
+      comp_prob = exp(comp_prob - max_comp_prob);
+      comp_prob = comp_prob / sum(comp_prob);
+
       // The cumulative sum can round to just below 1, in which case u could
       // exceed it and return K (out of range); clamp to the last component.
       labels(n) = std::min((arma::uword) sum(u > cumsum(comp_prob)), K - 1);
@@ -720,13 +724,18 @@ void sampler::updateGPWeights() {
     vec m_d = (gp_beta(0) - gp_beta(1)) * ones_B;
     mat Q = prior_prec;
     Q.diag() += omega;
-    mat Lq = arma::chol(Q, "lower");
-    vec rhs = kappa_b + prior_prec * m_d;
-    vec d_mean = arma::solve(arma::trimatu(Lq.t()), arma::solve(arma::trimatl(Lq), rhs));
-    vec d_new = d_mean + arma::solve(arma::trimatu(Lq.t()), randn<vec>(B));
-    vec s_new = (gp_beta(0) + gp_beta(1)) * ones_B + std::sqrt(2.0) * (L * randn<vec>(B));
-    eta_logit.col(0) = 0.5 * (s_new + d_new);
-    eta_logit.col(1) = 0.5 * (s_new - d_new);
+    mat Lq;
+    // Q = prior precision + diag(omega) has a positive margin, so a failed
+    // factorisation signals non-finite omega or an ill-formed prior: keep the
+    // current logits for this sweep rather than abort the whole fit.
+    if(Q.is_finite() && arma::chol(Lq, Q, "lower")) {
+      vec rhs = kappa_b + prior_prec * m_d;
+      vec d_mean = arma::solve(arma::trimatu(Lq.t()), arma::solve(arma::trimatl(Lq), rhs));
+      vec d_new = d_mean + arma::solve(arma::trimatu(Lq.t()), randn<vec>(B));
+      vec s_new = (gp_beta(0) + gp_beta(1)) * ones_B + std::sqrt(2.0) * (L * randn<vec>(B));
+      eta_logit.col(0) = 0.5 * (s_new + d_new);
+      eta_logit.col(1) = 0.5 * (s_new - d_new);
+    }
   }
 
   for(uword k = 0; k < (use_pg ? 0 : K); k++) {
@@ -745,7 +754,11 @@ void sampler::updateGPWeights() {
       mat P = A.t() * A;
       P.diag() += 1.0 / V;
       vec rhs = A.t() * arma::solve(arma::trimatl(L_w), vec(eta_logit.col(k)));
-      vec theta_k = arma::solve(P, rhs) + arma::solve(arma::trimatu(arma::chol(P)), randn<vec>(d));
+      mat chol_P;
+      if(!arma::chol(chol_P, P)) {
+        Rcpp::stop("GP split-level update: the level/slope precision is not positive definite (non-finite batch-weight logits or batch_coordinates?)");
+      }
+      vec theta_k = arma::solve(P, rhs) + arma::solve(arma::trimatu(chol_P), randn<vec>(d));
       vec w = eta_logit.col(k) - H * theta_k;
 
       // ESS on w (prior N(0, Sigma_w)) holding theta fixed.
@@ -837,7 +850,7 @@ void sampler::updateGPWeights() {
       - 0.5 * arma::dot(arma::solve(L, current_col - gp_beta(k)), arma::solve(L, current_col - gp_beta(k)));
 
     u = randu();
-    acceptance_prob = std::min(1.0, std::exp(proposed_score - current_score));
+    acceptance_prob = mhAcceptProb(proposed_score - current_score);
 
     if(u < acceptance_prob) {
       eta_logit.col(k) = eta_proposed;
@@ -935,7 +948,7 @@ void sampler::updatePartialPoolingWeights() {
         - 0.5 * (std::pow(proposed_eta - pp_mu(k), 2.0) - std::pow(current_eta - pp_mu(k), 2.0)) / pp_tau2(k);
 
       double u = randu();
-      if(u < std::min(1.0, std::exp(log_ratio))) {
+      if(u < mhAcceptProb(log_ratio)) {
         eta_count(k)++;
       } else {
         eta_logit(b, k) = current_eta;
@@ -1026,7 +1039,9 @@ void sampler::buildWellConditionedGPChol(
   // in doubt in practice.
   jitter_used = jitter / 10.0;
   cov = gpKernelMatrix(batch_coordinates, gp_kernel_type, tau2, length_scale, jitter_used, gp_level_var, gp_slope_var);
-  arma::chol(chol_factor, cov, "lower");
+  if(!arma::chol(chol_factor, cov, "lower")) {
+    Rcpp::stop("buildWellConditionedGPChol: the GP covariance is not positive definite even with heavy jitter (check batch_coordinates for duplicates or non-finite values)");
+  }
 };
 
 // Metropolis-Hastings update for the GP marginal variance (tau2) and
@@ -1128,7 +1143,7 @@ void sampler::gpHyperparameterMetropolis() {
     + log_tau2_current + log_length_scale_current;
 
   double u = randu();
-  double acceptance_prob = std::min(1.0, std::exp(proposed_score - current_score));
+  double acceptance_prob = mhAcceptProb(proposed_score - current_score);
 
   if(u < acceptance_prob) {
     gp_tau2 = tau2_proposed;

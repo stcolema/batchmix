@@ -55,7 +55,7 @@ this uses parameter values already stored in \code{mcmc_output} directly
 of drifting out of sync with the sampler's own math.
 
 Every model type returned by \code{batchSemiSupervisedMixtureModel()} is
-supported, via the stored \code{mean_sum}/\code{cov_comb} (and
+supported, via the stored \code{mean_sum} and the cluster-by-batch covariance rebuilt from \code{covariance}/\code{batch_scale} (and
 \code{t_df} for MVT) arrays: \code{"MVN"}, \code{"MVT"}, \code{"MVN_LKJ"}
 directly, and \code{"MVN_MIXED"} by additionally thresholding
 binary/probit-linked columns (\code{column_type == 1}) at 0 (Albert &

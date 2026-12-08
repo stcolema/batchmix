@@ -269,6 +269,17 @@ rpgDraws <- function(n_draws, h, z) {
     .Call('_batchmix_rpgDraws', PACKAGE = 'batchmix', n_draws, h, z)
 }
 
+#' Elementwise median across the third (draw) dimension (internal)
+#'
+#' Replaces \code{apply(x, c(1, 2), median)}, which copies the whole array
+#' (\code{aperm}) and calls R's \code{median} once per cell.
+#' @param x A numeric 3D array (finite entries).
+#' @return A matrix of the median of each (i, j) cell over the draws.
+#' @keywords internal
+medianOverDraws <- function(x) {
+    .Call('_batchmix_medianOverDraws', PACKAGE = 'batchmix', x)
+}
+
 #' @title Greedy refinement of a clustering under the VI lower bound
 #' @description Starting from \code{init}, repeatedly moves single items to
 #' the cluster (or to a new singleton) that most reduces

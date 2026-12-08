@@ -69,9 +69,9 @@ test_that("batch_corrected_data in every sampler's output matches the formula fr
         k <- fit$samples[i, n] # 0-indexed cluster label at save time
         kb <- k * B + (d$batch_vec[n] - 1)
         cov_k <- fit$covariance[, (k * P + 1):((k + 1) * P), i]
-        cov_kb <- fit$cov_comb[, (kb * P + 1):((kb + 1) * P), i]
+        cov_kb <- batchmix:::.covCombDraw(fit, i)[, (kb * P + 1):((kb + 1) * P)]
         fit$means[, k + 1, i] +
-          drop(cov_k %*% solve(cov_kb, fit$latent_data[n, , i] - fit$mean_sum[, kb + 1, i]))
+          drop(cov_k %*% solve(cov_kb, d$X[n, ] - fit$mean_sum[, kb + 1, i]))
       }, numeric(P)))
       expect_equal(fit$batch_corrected_data[, , i], expected, tolerance = 1e-8, ignore_attr = TRUE)
     }
@@ -94,7 +94,7 @@ test_that("interaction term is removed from the corrected data along with the ba
   k <- fit$samples[i, n]
   kb <- k * B + (d$batch_vec[n] - 1)
   cov_k <- fit$covariance[, (k * P + 1):((k + 1) * P), i]
-  cov_kb <- fit$cov_comb[, (kb * P + 1):((kb + 1) * P), i]
+  cov_kb <- batchmix:::.covCombDraw(fit, i)[, (kb * P + 1):((kb + 1) * P)]
 
   # mean_sum carries mu_k + m_b + gamma_{k,b}; the corrected value must
   # subtract all of it, not just mu_k + m_b.
@@ -109,7 +109,7 @@ test_that("interaction term is removed from the corrected data along with the ba
   expect_equal(
     drop(fit$batch_corrected_data[n, , i]),
     fit$means[, k + 1, i] +
-      drop(cov_k %*% solve(cov_kb, fit$latent_data[n, , i] - fit$mean_sum[, kb + 1, i])),
+      drop(cov_k %*% solve(cov_kb, d$X[n, ] - fit$mean_sum[, kb + 1, i])),
     tolerance = 1e-8, ignore_attr = TRUE
   )
 })

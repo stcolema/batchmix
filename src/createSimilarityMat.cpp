@@ -14,19 +14,28 @@ using namespace arma ;
 //' assigned the same label.
 //' @export
 // [[Rcpp::export]]
-arma::mat createSimilarityMat(arma::umat allocations){
-  
-  double entry = 0.0;                     // Hold current value
+arma::mat createSimilarityMat(const arma::umat& allocations){
+
   uword N = allocations.n_cols;           // Number of items clustered
   uword n_iter = allocations.n_rows;      // Number of MCMC samples taken
-  mat out = ones < mat > (N, N);          // Output similarity matrix 
-  
-  // Compare every entry to every other entry. As symmetric and diagonal is I
-  // do not need to compare points with self and only need to calculate (i, j) 
-  // entry
-  for (arma::uword i = 0; i < N - 1; i++){ 
-    for (arma::uword j = i + 1; j < N; j++){
-      entry = (double)sum(allocations.col(i) == allocations.col(j)) / n_iter ;
+  mat out = ones < mat > (N, N);          // Output similarity matrix
+  if (N < 2 || n_iter == 0) {
+    return out;
+  }
+
+  // The matrix is symmetric with a unit diagonal, so only (i, j), i < j is
+  // computed. Columns are contiguous (column-major), so compare through raw
+  // pointers: no per-pair temporaries.
+  const double inv_n_iter = 1.0 / (double) n_iter;
+  for (uword i = 0; i < N - 1; i++){
+    const uword* col_i = allocations.colptr(i);
+    for (uword j = i + 1; j < N; j++){
+      const uword* col_j = allocations.colptr(j);
+      uword same = 0;
+      for (uword r = 0; r < n_iter; r++) {
+        same += (col_i[r] == col_j[r]);
+      }
+      const double entry = (double) same * inv_n_iter;
       out(i, j) = entry;
       out(j, i) = entry;
     }

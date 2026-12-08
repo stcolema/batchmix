@@ -355,7 +355,7 @@ simulatePriorPredictive <- function(X,
 #' of drifting out of sync with the sampler's own math.
 #'
 #' Every model type returned by \code{batchSemiSupervisedMixtureModel()} is
-#' supported, via the stored \code{mean_sum}/\code{cov_comb} (and
+#' supported, via the stored \code{mean_sum} and the cluster-by-batch covariance rebuilt from \code{covariance}/\code{batch_scale} (and
 #' \code{t_df} for MVT) arrays: \code{"MVN"}, \code{"MVT"}, \code{"MVN_LKJ"}
 #' directly, and \code{"MVN_MIXED"} by additionally thresholding
 #' binary/probit-linked columns (\code{column_type == 1}) at 0 (Albert &
@@ -433,7 +433,7 @@ simulatePosteriorPredictive <- function(mcmc_output,
     # remaining (K * B) dimension is 1 too (e.g. K_max = B = 1), breaking
     # the column indexing below.
     mean_sum_r <- matrix(mcmc_output$mean_sum[, , r], nrow = P) # P x (K * B)
-    cov_comb_r <- matrix(mcmc_output$cov_comb[, , r], nrow = P) # P x (P * K * B)
+    cov_comb_r <- .covCombFromDraws(mcmc_output$covariance, mcmc_output$batch_scale, r, P, K, B) # P x (P * K * B)
 
     X_sim <- matrix(NA_real_, N, P)
     for (n in seq_len(N)) {

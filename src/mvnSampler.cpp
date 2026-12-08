@@ -275,7 +275,7 @@ void mvnSampler::sScaleConcentrationMetropolis() {
   proposed_score += gammaLogLikelihood(rho_proposed - 2.0, a_s, b_s) + std::log(rho_proposed - 2.0);
 
   double u = randu();
-  double acceptance_prob = std::min(1.0, std::exp(proposed_score - current_score));
+  double acceptance_prob = mhAcceptProb(proposed_score - current_score);
 
   if (u < acceptance_prob) {
     rho = rho_proposed;
@@ -573,7 +573,7 @@ void mvnSampler::batchScaleMetropolis() {
     );
     
     u = randu();
-    acceptance_prob = std::min(1.0, std::exp(proposed_model_score - current_model_score));
+    acceptance_prob = mhAcceptProb(proposed_model_score - current_model_score);
     
     if(u < acceptance_prob){
       S.col(b) = S_proposed;
@@ -625,7 +625,7 @@ void mvnSampler::batchShiftMetorpolis() {
     
 
     u = arma::randu();
-    acceptance_prob = std::min(1.0, std::exp(proposed_model_score - current_model_score));
+    acceptance_prob = mhAcceptProb(proposed_model_score - current_model_score);
     
     // If we accept the proposed value, update our count of acceptances, the 
     // batch shift and the mean sum
@@ -663,11 +663,15 @@ void mvnSampler::clusterCovarianceMetropolis() {
     proposed_cov_comb.zeros();
     
     acceptance_prob = 0.0, proposed_model_score = 0.0, current_model_score = 0.0;
+    bool comb_ok = true;
     
     // If no items in the class, sample from the prior distribution.
     if(N_k(k) == 0){
-      cov_proposed = arma::iwishrnd(scale, nu);
-      proposed_cov_inv = arma::inv_sympd(cov_proposed);
+      // A numerically singular draw is skipped (the current covariance is
+      // kept) rather than aborting the whole fit.
+      if(!arma::iwishrnd(cov_proposed, scale, nu) || !arma::inv_sympd(proposed_cov_inv, cov_proposed)) {
+        continue;
+      }
       proposed_cov_log_det = arma::log_det(cov_proposed).real();
       for(arma::uword b = 0; b < B; b++) {
         proposed_cov_comb.slice(b) = cov_proposed;
@@ -675,19 +679,30 @@ void mvnSampler::clusterCovarianceMetropolis() {
           proposed_cov_comb.slice(b)(p, p) *= S(p, b);
         }
         proposed_cov_comb_log_det(b) = arma::log_det(proposed_cov_comb.slice(b)).real();
-        proposed_cov_comb_inv.slice(b) = arma::inv_sympd(proposed_cov_comb.slice(b));
+        if(!arma::inv_sympd(proposed_cov_comb_inv.slice(b), proposed_cov_comb.slice(b))) {
+          comb_ok = false;
+          break;
+        }
+      }
+      if(!comb_ok) {
+        continue;
       }
     } else {
       
       // Proposal density is a Wishart with an expected value of the current 
       // covariance matrix
-      cov_proposed = arma::wishrnd(cov.slice(k) / cov_proposal_window, cov_proposal_window);
+      // A numerically singular proposal is rejected, not allowed to abort.
+      if(!arma::wishrnd(cov_proposed, cov.slice(k) / cov_proposal_window, cov_proposal_window)) {
+        continue;
+      }
       
       // Log probability under the proposal density
       proposed_model_score = wishartLogLikelihood(cov.slice(k), cov_proposed / cov_proposal_window, cov_proposal_window, P);
       current_model_score = wishartLogLikelihood(cov_proposed, cov.slice(k) / cov_proposal_window, cov_proposal_window, P);
       
-      proposed_cov_inv = arma::inv_sympd(cov_proposed);
+      if(!arma::inv_sympd(proposed_cov_inv, cov_proposed)) {
+        continue;
+      }
       proposed_cov_log_det = arma::log_det(cov_proposed).real();
       
       for(arma::uword b = 0; b < B; b++) {
@@ -696,7 +711,13 @@ void mvnSampler::clusterCovarianceMetropolis() {
           proposed_cov_comb.slice(b)(p, p) *= S(p, b);
         }
         proposed_cov_comb_log_det(b) = arma::log_det(proposed_cov_comb.slice(b)).real();
-        proposed_cov_comb_inv.slice(b) = arma::inv_sympd(proposed_cov_comb.slice(b));
+        if(!arma::inv_sympd(proposed_cov_comb_inv.slice(b), proposed_cov_comb.slice(b))) {
+          comb_ok = false;
+          break;
+        }
+      }
+      if(!comb_ok) {
+        continue;
       }
   
       // The proposed model score is updated by the posterior kernel with the 
@@ -722,7 +743,7 @@ void mvnSampler::clusterCovarianceMetropolis() {
       
       // Accept or reject
       u = arma::randu();
-      acceptance_prob = std::min(1.0, std::exp(proposed_model_score - current_model_score));
+      acceptance_prob = mhAcceptProb(proposed_model_score - current_model_score);
       
     }
     if( (u < acceptance_prob) || (N_k(k) == 0) ){
@@ -788,7 +809,7 @@ void mvnSampler::clusterMeanMetropolis() {
       current_model_score = muLogKernel(k, mu.col(k), mean_sum.cols(k * B + B_inds));
       
       u = arma::randu();
-      acceptance_prob = std::min(1.0, std::exp(proposed_model_score - current_model_score));
+      acceptance_prob = mhAcceptProb(proposed_model_score - current_model_score);
       
     }
     
@@ -856,7 +877,7 @@ void mvnSampler::interactionMetropolis() {
       + prior_proposed - prior_current;
 
     double u = arma::randu();
-    double acceptance_prob = std::min(1.0, std::exp(log_ratio));
+    double acceptance_prob = mhAcceptProb(log_ratio);
 
     if(u < acceptance_prob) {
       for(arma::uword k = 0; k < K; k++) {
