@@ -150,6 +150,7 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             hierarchy_node_scale = 1.0,
                                             sample_hierarchy_node_scale = TRUE,
                                             hierarchy_share_scales = FALSE,
+                                            shift_sd_prior_scale = NULL,
                                             # -- MVN_MIXED-only --
                                             column_type = NULL,
                                             censor_code = NULL,
@@ -445,6 +446,22 @@ batchSemiSupervisedMixtureModel <- function(X,
   if(sample_m_scale) {
     m_scale <- 0.01
   }
+  if (!is.null(shift_sd_prior_scale)) {
+    if (!is.numeric(shift_sd_prior_scale) || length(shift_sd_prior_scale) != 1L ||
+      !is.finite(shift_sd_prior_scale) || shift_sd_prior_scale <= 0) {
+      stop("shift_sd_prior_scale must be NULL or a single positive number.")
+    }
+    if (!sample_m_scale) {
+      stop("shift_sd_prior_scale is a prior for the shift scale, so it cannot be combined with a fixed m_scale.")
+    }
+    if (type == "MVT") {
+      stop(
+        "shift_sd_prior_scale is not available for type = 'MVT': its update draws the shifts exactly ",
+        "from their Gaussian conditional, which the Student-t likelihood does not have."
+      )
+    }
+  }
+  translate_locations <- isTRUE(control$translate_locations)
 
   initial_parameters <- prepareInitialParameters(
     initial_class_means,
@@ -515,6 +532,8 @@ batchSemiSupervisedMixtureModel <- function(X,
     extra_args$sample_batch_info_scale <- isTRUE(sample_batch_info_scale)
     extra_args$batch_info_scale <- batch_info_scale
   }
+  if (!is.null(shift_sd_prior_scale)) extra_args$shift_sd_prior_scale <- shift_sd_prior_scale
+  if (translate_locations) extra_args$translate_locations <- TRUE
   if (!is.null(class_hierarchy_used)) {
     extra_args$class_hierarchy <- unname(class_hierarchy_used)
     extra_args$sample_hierarchy_kappa <- is.null(hierarchy_kappa)
@@ -794,6 +813,8 @@ batchSemiSupervisedMixtureModel <- function(X,
   
   # Indicate if lambda^2 was sampled
   mcmc_output$sample_m_scale <- sample_m_scale
+  if (!is.null(shift_sd_prior_scale)) mcmc_output$shift_sd_prior_scale <- shift_sd_prior_scale
+  if (translate_locations) mcmc_output$translate_locations <- TRUE
 
   # A thin S3 wrapper (this is still a plain list - every existing `$`
   # access keeps working unchanged) so the console shows a short

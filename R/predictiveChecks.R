@@ -108,6 +108,8 @@
 #' Class hierarchy for the class-mean (and, optionally, marginal standard
 #' deviation) prior, as in \code{\link{runBatchMix}}; here
 #' \code{class_hierarchy} has one row per simulated component.
+#' @param shift_sd_prior_scale Half-normal prior scale for the batch-shift
+#' standard deviation, as in \code{\link{runBatchMix}}.
 #' @return A list of length \code{n_datasets}; each element is a list with
 #' \code{X} (the simulated, fully-observed N x P data matrix), \code{labels}
 #' (the simulated N-vector of prior cluster draws, 0-indexed) and
@@ -151,7 +153,8 @@ simulatePriorPredictive <- function(X,
                                     hierarchy_kappa_rate = 1.0,
                                     hierarchy_node_scale = 1.0,
                                     sample_hierarchy_node_scale = TRUE,
-                                    hierarchy_share_scales = FALSE) {
+                                    hierarchy_share_scales = FALSE,
+                                    shift_sd_prior_scale = NULL) {
   K_max <- .batchmixRenamedArg(
     if (missing(K_max)) NULL else K_max, K, "K_max", "K", "simulatePriorPredictive",
     required = TRUE
@@ -295,7 +298,9 @@ simulatePriorPredictive <- function(X,
 
     # Batch-shift prior scale (sampled per dataset when m_scale = NULL, as the
     # sampler's own default does) and batch-scale concentration.
-    shift_scale <- if (sample_m_scale) {
+    shift_scale <- if (sample_m_scale && !is.null(shift_sd_prior_scale)) {
+      sqrt(delta_2) * abs(stats::rnorm(1, 0, shift_sd_prior_scale))
+    } else if (sample_m_scale) {
       sqrt(delta_2 / stats::rgamma(1, shape = 3, rate = 1))
     } else {
       batch_shift_prior_scale

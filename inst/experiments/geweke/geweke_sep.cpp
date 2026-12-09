@@ -4,6 +4,7 @@
 #include "pdfs.cpp"
 #include "genericFunctions.cpp"
 #include "sampler.cpp"
+#include "mvnSampler.cpp"
 #include "mvnSamplerSeparationStrategy.cpp"
 #include "mvnSamplerMixed.cpp"
 using namespace arma;
@@ -11,7 +12,7 @@ using namespace arma;
 static const double LOD = -0.7;
 
 static void setHyper(mvnSamplerSeparationStrategy& s, double kappa, double lam2, double eta, double xi_sd) {
-  s.kappa = kappa; s.mu_0 = zeros<vec>(s.P); s.eta = eta; s.xi = xi_sd;
+  s.kappa = kappa; s.xi = zeros<vec>(s.P); s.eta = eta; s.log_sigma_prior_sd = xi_sd;
   s.delta_2 = 1.0; s.lambda_2 = lam2;
   s.batch_shift_prior_precision = 1.0 / (s.delta_2 * s.lambda_2);
 }
@@ -36,7 +37,7 @@ static void simulate(mvnSamplerSeparationStrategy& s, mvnSamplerMixed* mx) {
 }
 
 static vec summaries(mvnSamplerSeparationStrategy& s) {
-  vec g(11);
+  vec g(12);
   mat C0 = s.cov.slice(0);
   g(0) = s.mu(0, 0); g(1) = s.mu(1, 1);
   g(2) = std::log(det(C0)); g(3) = C0(0, 0);
@@ -45,6 +46,7 @@ static vec summaries(mvnSamplerSeparationStrategy& s) {
   g(7) = s.S(0, 0); g(8) = s.S(1, 1);
   g(9) = s.w(0);
   g(10) = s.sigma(0, 1);
+  g(11) = std::log(s.lambda_2);
   return g;
 }
 
@@ -55,7 +57,8 @@ static void drawLabels(mvnSamplerSeparationStrategy& s) {
 
 // [[Rcpp::export]]
 Rcpp::List gewekeSep(bool mixed, unsigned n_mc, unsigned n_sc, unsigned thin,
-                     double r_pw, double sigma_pw, double mu_pw, double m_pw, double S_pw, double eta) {
+                     double r_pw, double sigma_pw, double mu_pw, double m_pw, double S_pw, double eta,
+                     double shift_hn = 0.0, bool translate = false) {
   uword K = 2, B = 2, P = 2, N = 10;
   uvec batch_vec(N), fixed(N, fill::zeros), labels(N, fill::zeros);
   for (uword n = 0; n < N; n++) batch_vec(n) = n % B;
@@ -72,7 +75,12 @@ Rcpp::List gewekeSep(bool mixed, unsigned n_mc, unsigned n_sc, unsigned thin,
   }
   mvnSamplerSeparationStrategy& s = *sp;
   setHyper(s, 1.0, 0.5, eta, 0.7);
-  mat mc(n_mc, 11), sc(n_sc, 11);
+  // Optionally the half-normal shift-SD prior (sampled lambda_2, collapsed
+  // shift update) and the translation move.
+  s.sample_m_scale = shift_hn > 0.0;
+  s.shift_sd_prior_scale = shift_hn;
+  s.translate_locations = translate;
+  mat mc(n_mc, 12), sc(n_sc, 12);
   for (unsigned i = 0; i < n_mc; i++) {
     s.sampleFromPriors(); s.matrixCombinations(); drawLabels(s);
     mc.row(i) = summaries(s).t();

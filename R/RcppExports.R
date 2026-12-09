@@ -693,11 +693,15 @@ gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_ty
 #' @param A Class membership matrix (K x J); zero columns switch the
 #' hierarchy off.
 #' @param share_scales Share the marginal standard deviations (MVN_LKJ).
-#' @param m_scale The (fixed) batch-shift prior scale lambda^2.
+#' @param m_scale The batch-shift prior scale lambda^2 (fixed unless
+#' shift_sd_prior_scale > 0).
+#' @param shift_sd_prior_scale If positive, sample sqrt(lambda^2) under a
+#' half-normal prior with this scale.
+#' @param translate Run the translation move.
 #' @return A list of traces and the fixed scales needed to standardise them.
 #' @keywords internal
-priorOnlyStructuredChain <- function(X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, A, share_scales, m_scale) {
-    .Call('_batchmix_priorOnlyStructuredChain', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, A, share_scales, m_scale)
+priorOnlyStructuredChain <- function(X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, A, share_scales, m_scale, shift_sd_prior_scale = 0.0, translate = FALSE) {
+    .Call('_batchmix_priorOnlyStructuredChain', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, A, share_scales, m_scale, shift_sd_prior_scale, translate)
 }
 
 #' @title Sample semi-supervised MVN Mixture model

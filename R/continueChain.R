@@ -176,6 +176,7 @@ continueChain <- function(mcmc_output,
   )
   windows <- windows[!vapply(windows, is.null, logical(1))]
   resumed_control <- do.call(batchmixControl, c(windows, list(auto_tune = FALSE,
+    translate_locations = isTRUE(mcmc_output$translate_locations),
     # a fit without the field was run with the random walk (before ESS existed)
     gp_sampler = mcmc_output$gp_sampler %||% "rw")))
 
@@ -239,6 +240,7 @@ continueChain <- function(mcmc_output,
     hierarchy_node_scale = mcmc_output$hierarchy_node_scale_prior %||% 1.0,
     sample_hierarchy_node_scale = mcmc_output$sample_hierarchy_node_scale %||% TRUE,
     hierarchy_share_scales = isTRUE(mcmc_output$hierarchy_share_scales),
+    shift_sd_prior_scale = mcmc_output$shift_sd_prior_scale,
     verbose = FALSE,
     .warm_start = list(state = state)
   )

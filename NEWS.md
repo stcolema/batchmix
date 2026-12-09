@@ -1,5 +1,41 @@
 # batchmix 3.0.0
 
+## Batch-shift scale and offset mixing (20261209)
+
+Predictions for a new batch were too wide. They were 4 to 6 times wider than needed when the covariates
+explained most of the batch effect. There were two causes, and both predate the batch covariates.
+
+* **Slow mixing of a non-identified offset.** The likelihood depends on `mu_k + m_b` only, so a common
+  translation of the class means against the batch shifts is located by the priors alone. The one-at-a-time
+  updates explore it very slowly: an effective sample size of 2 to 15 in 500 saved draws, and as low as 4 for
+  `lambda_2`. `batchmixControl(translate_locations = TRUE)` adds an exact Gibbs draw of that translation each
+  sweep (Liu & Sabatti, 2000, Biometrika 87(2)). It leaves the posterior unchanged and has nothing to tune. It
+  is off by default only so that existing analyses reproduce exactly.
+* **A prior floor on the shift scale.** The default `lambda_2 ~ InvGamma(3, 1)` gives `P(lambda < 0.2)` of
+  about 5e-9. It is also scaled by `delta^2`, the marginal variance of `X`, which includes the separation
+  between classes. So it rules out batch effects that are small relative to the data's spread.
+  `runBatchMix(shift_sd_prior_scale = s)` replaces it with `lambda ~ half-normal(0, s)` (MVN-based types only).
+  With this prior, `lambda` (and, with `batch_info`, the covariate effects and the centred update of their
+  scales) are drawn with the shifts integrated out; the shifts are then drawn exactly. Updating them one at a
+  time collapsed `lambda_2` towards zero (to 1e-155 in one fit, and to 4e-17 in another when the covariate
+  effects were updated given the shifts).
+* In a simulation (`inst/experiments/structured_priors_width_20261209_1243.R`), the model was fitted to seven
+  batches and the class locations in the eighth were predicted from its covariates alone, over 40 datasets per
+  setting.
+  * The translation move alone lowered the RMSE of those predictions in every setting, by 0.25 to 0.62.
+  * When covariates drove the shifts and `batch_info` was used, adding the half-normal prior (scale 0.5) cut the
+    RMSE from 0.54 to 0.28 and the 90% interval width from 4.7 to 1.3, with coverage 0.96. The posterior shift SD
+    was 0.22 against a true 0.20; under the default prior it was 1.50.
+  * Scales 0.25 and 1 gave nearly the same results.
+  * Without real covariate structure, the half-normal prior narrowed the intervals slightly, and coverage was
+    0.85 to 0.87 against nominal 0.90 (SE about 0.03).
+  * The design has seven training batches. With two or three, the scale of the prior will matter more.
+  * See `structured_priors_review_20261209_1256.md` for the full review.
+* `rTruncNormPositive()` no longer loses precision in the far tail: it returns the excess over the bound
+  rather than `mean + sd * z`, which could cancel to zero.
+* The Geweke drivers take the new options. `geweke_sep.cpp` had gone stale (it used the removed `mu_0` and
+  did not build); it builds again.
+
 ## Batch covariates and class hierarchies (20261209)
 
 Both are optional and independent of each other; with neither, fits are unchanged (the golden fixtures still

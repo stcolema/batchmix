@@ -1,0 +1,50 @@
+Error : batch_info: the posterior precision of the covariate effects is not positive definite.
+[[1]]
+[1] "Error : batch_info: the posterior precision of the covariate effects is not positive definite.\n"
+attr(,"class")
+[1] "try-error"
+attr(,"condition")
+<Rcpp::exception: batch_info: the posterior precision of the covariate effects is not positive definite.>
+
+failed fits: 1 
+         arm use_info signal  rmse coverage width shift_sd true_resid_sd
+1    default    FALSE  FALSE 1.270    0.933  4.85    1.424         1.026
+2  translate    FALSE  FALSE 1.018    0.964  4.32    1.221         1.026
+3      hn0.5    FALSE  FALSE 1.030    0.872  3.70    1.040         1.026
+4     hn0.25    FALSE  FALSE 1.015    0.883  3.54    0.992         1.026
+5        hn1    FALSE  FALSE 1.015    0.900  3.79    1.053         1.026
+6    default     TRUE  FALSE 1.317    0.958  5.58    1.463         1.026
+7  translate     TRUE  FALSE 1.075    0.967  4.88    1.206         1.026
+8      hn0.5     TRUE  FALSE 1.113    0.856  4.00    0.937         1.026
+9     hn0.25     TRUE  FALSE 1.110    0.836  3.79    0.882         1.026
+10       hn1     TRUE  FALSE 1.110    0.889  4.10    0.961         1.026
+11   default    FALSE   TRUE 1.720    0.847  5.68    1.675         0.203
+12 translate    FALSE   TRUE 1.406    0.933  5.23    1.476         0.203
+13     hn0.5    FALSE   TRUE 1.427    0.889  4.92    1.385         0.203
+14    hn0.25    FALSE   TRUE 1.422    0.856  4.57    1.292         0.203
+15       hn1    FALSE   TRUE 1.424    0.914  5.08    1.426         0.203
+16   default     TRUE   TRUE 1.150    0.972  5.90    1.498         0.203
+17 translate     TRUE   TRUE 0.544    1.000  4.71    1.091         0.203
+18     hn0.5     TRUE   TRUE 0.291    0.953  1.33    0.221         0.203
+19    hn0.25     TRUE   TRUE 0.287    0.942  1.28    0.220         0.203
+20       hn1     TRUE   TRUE 0.284    0.954  1.33    0.225         0.204
+
+Paired differences against the default arm: mean (sd) over datasets
+         arm use_info signal         d_rmse        d_width
+1  translate    FALSE  FALSE -0.252 (0.564) -0.535 (1.358)
+2      hn0.5    FALSE  FALSE -0.240 (0.545) -1.149 (1.544)
+3     hn0.25    FALSE  FALSE -0.254 (0.557) -1.313 (1.502)
+4        hn1    FALSE  FALSE -0.255 (0.553) -1.063 (1.547)
+5  translate     TRUE  FALSE -0.242 (0.540) -0.704 (1.203)
+6      hn0.5     TRUE  FALSE -0.205 (0.548) -1.585 (1.458)
+7     hn0.25     TRUE  FALSE -0.207 (0.560) -1.787 (1.362)
+8        hn1     TRUE  FALSE -0.207 (0.563) -1.485 (1.458)
+9  translate    FALSE   TRUE -0.314 (0.692) -0.454 (1.060)
+10     hn0.5    FALSE   TRUE -0.293 (0.648) -0.760 (1.154)
+11    hn0.25    FALSE   TRUE -0.298 (0.669) -1.112 (1.109)
+12       hn1    FALSE   TRUE -0.296 (0.673) -0.598 (1.179)
+13 translate     TRUE   TRUE -0.606 (0.793) -1.188 (1.650)
+14     hn0.5     TRUE   TRUE -0.858 (0.847) -4.571 (1.970)
+15    hn0.25     TRUE   TRUE -0.862 (0.846) -4.617 (1.956)
+16       hn1     TRUE   TRUE -0.874 (0.857) -4.573 (1.973)
+DONE

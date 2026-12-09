@@ -507,6 +507,9 @@ void mvtSampler::metropolisStep() {
   // Metropolis step for batch parameters
   batchScaleMetropolis();
   batchShiftMetorpolis();
+  if(translate_locations && !predict_mode) {
+    translateLocations();
+  }
 
   if(include_interaction && !predict_mode) {
     interactionMetropolis();

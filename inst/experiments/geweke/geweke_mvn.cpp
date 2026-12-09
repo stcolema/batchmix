@@ -36,7 +36,7 @@ static void simulateData(mvnSampler& s, const vec& tdf, bool is_t) {
 
 static vec summaries(mvnSampler& s, const vec& tdf, bool is_t) {
   mat C0 = s.cov.slice(0);
-  vec g(12 + (is_t ? 1 : 0));
+  vec g(17 + (is_t ? 1 : 0));
   g(0) = s.mu(0, 0); g(1) = s.mu(1, 1);
   g(2) = std::log(det(C0)); g(3) = C0(0, 0);
   g(4) = C0(0, 1) / std::sqrt(C0(0, 0) * C0(1, 1));
@@ -47,13 +47,21 @@ static vec summaries(mvnSampler& s, const vec& tdf, bool is_t) {
   g(11) = s.include_interaction ? s.gamma(0, 0, 0) : s.mu(0, 0) * s.m(0, 0);
   if (s.include_interaction) g(10) = std::log(s.tau2_interaction(0));
   if (is_t) g(12) = tdf(0);
+  uword e = g.n_elem;
+  g(e - 5) = std::log(s.lambda_2);
+  // Batch covariate and class hierarchy parameters (zero when off).
+  g(e - 4) = s.use_batch_info ? s.batch_info_coef(0, 0) : 0.0;
+  g(e - 3) = s.use_batch_info ? std::log(s.batch_info_scale(0)) : 0.0;
+  g(e - 2) = s.use_class_hierarchy ? s.hierarchy_node(0, 0) : 0.0;
+  g(e - 1) = s.use_class_hierarchy ? std::log(s.hierarchy_kappa) : 0.0;
   return g;
 }
 
 // [[Rcpp::export]]
 Rcpp::List gewekeMVN(bool is_t, unsigned n_mc, unsigned n_sc, unsigned thin,
                      double mu_pw, double cov_pw, double m_pw, double S_pw, double df_pw,
-                     bool sample_m_scale, bool sample_s_scale, unsigned seed, bool inter, bool miss) {
+                     bool sample_m_scale, bool sample_s_scale, unsigned seed, bool inter, bool miss,
+                     double shift_hn = 0.0, bool translate = false, bool structured = false) {
   arma::arma_rng::set_seed(seed);
   uword K = 2, B = 2, P = 2, N = 10;
   uvec batch_vec(N), fixed(N, fill::zeros), labels(N, fill::zeros);
@@ -67,12 +75,23 @@ Rcpp::List gewekeMVN(bool is_t, unsigned n_mc, unsigned n_sc, unsigned thin,
   mvnSampler& s = *sp;
   setHyper(s, 1.0, 0.5);
   s.s_scale_proposal_window = 0.5;
+  s.shift_sd_prior_scale = shift_hn;
+  s.translate_locations = translate;
+  if (structured) {
+    // One numeric batch covariate (two batches, so one centred column) and
+    // both classes under one node, with every scale and kappa_h sampled.
+    mat Z(2, 1); Z(0, 0) = -1.0; Z(1, 0) = 1.0;
+    s.initialiseBatchInfo(Z, uvec{0}, true, 0.5);
+    mat A = ones<mat>(2, 1);
+    s.initialiseClassHierarchy(A, true, 1.0, 2.0, 2.0, true, 1.0, false);
+    s.hierarchy_feature_var = ones<vec>(P);
+  }
   s.initialiseInteraction(inter, 0.3, 3.0, 2.0);
   if (miss) { std::vector<uword> it; for (uword n = 0; n < N; n++) if (n % 3 == 0) it.push_back(n); s.items_to_augment = conv_to<uvec>::from(it); for (uword n : it) s.X_raw_t(1, n) = datum::nan; }
   vec dummy_df = ones<vec>(K) * 10.0;
   auto tdf = [&]() -> vec { return is_t ? ts->t_df : dummy_df; };
 
-  unsigned nsum = 12 + (is_t ? 1 : 0);
+  unsigned nsum = 17 + (is_t ? 1 : 0);
   mat mc(n_mc, nsum), sc(n_sc, nsum);
 
   // marginal-conditional: independent prior draws

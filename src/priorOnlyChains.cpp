@@ -26,6 +26,10 @@ public:
   double groupLikelihood(arma::uvec, arma::uvec, arma::vec, arma::mat, arma::cube) override {
     return 0.0;
   }
+  void shiftLikelihoodTerms(arma::cube& H, arma::mat& h) override {
+    H.zeros(P, P, B);
+    h.zeros(P, B);
+  }
 };
 
 // The plain MVN and MVT samplers with the data likelihood replaced by zero.
@@ -42,6 +46,10 @@ public:
 
   arma::vec itemLogLikelihood(arma::vec, arma::uword) override {
     return arma::zeros<arma::vec>(K);
+  }
+  void shiftLikelihoodTerms(arma::cube& H, arma::mat& h) override {
+    H.zeros(P, P, B);
+    h.zeros(P, B);
   }
 };
 
@@ -605,7 +613,11 @@ Rcpp::List gpWeightChainData(
 //' @param A Class membership matrix (K x J); zero columns switch the
 //' hierarchy off.
 //' @param share_scales Share the marginal standard deviations (MVN_LKJ).
-//' @param m_scale The (fixed) batch-shift prior scale lambda^2.
+//' @param m_scale The batch-shift prior scale lambda^2 (fixed unless
+//' shift_sd_prior_scale > 0).
+//' @param shift_sd_prior_scale If positive, sample sqrt(lambda^2) under a
+//' half-normal prior with this scale.
+//' @param translate Run the translation move.
 //' @return A list of traces and the fixed scales needed to standardise them.
 //' @keywords internal
 // [[Rcpp::export]]
@@ -623,7 +635,9 @@ Rcpp::List priorOnlyStructuredChain(
   double batch_info_scale,
   arma::mat A,
   bool share_scales,
-  double m_scale
+  double m_scale,
+  double shift_sd_prior_scale = 0.0,
+  bool translate = false
 ) {
   uword N = X.n_rows, P = X.n_cols;
   uvec fixed(N, fill::zeros);
@@ -637,6 +651,9 @@ Rcpp::List priorOnlyStructuredChain(
     s.reset(new priorOnlyMVNSampler(K, B, 0.5, 50.0, 0.5, 50.0, labels,
       batch_vec, concentration, X, fixed, m_scale, 3.0, 1.0, false));
   }
+  s->shift_sd_prior_scale = shift_sd_prior_scale;
+  s->sample_m_scale = shift_sd_prior_scale > 0.0;
+  s->translate_locations = translate;
   s->initialiseBatchInfo(Z, group, true, batch_info_scale);
   s->initialiseClassHierarchy(A, true, 1.0, 1.0, 1.0, true, 1.0, share_scales);
   s->sampleFromPriors();
@@ -646,7 +663,7 @@ Rcpp::List priorOnlyStructuredChain(
   cube mu_trace(P, K, n_saved), m_trace(P, B, n_saved), cov_trace(P, P * K, n_saved),
     coef_trace(P, J_b, n_saved), node_trace(P, J_h, n_saved), scale_node_trace(P, J_h, n_saved);
   mat tau_trace(s->batch_info_scale.n_elem, n_saved);
-  vec kappa_trace(n_saved), omega_trace(n_saved), scale_sd_trace(n_saved), scale_node_sd_trace(n_saved);
+  vec lambda_2_trace(n_saved), kappa_trace(n_saved), omega_trace(n_saved), scale_sd_trace(n_saved), scale_node_sd_trace(n_saved);
 
   uword save = 0;
   for(uword it = 0; it < n_iter; it++) {
@@ -654,6 +671,7 @@ Rcpp::List priorOnlyStructuredChain(
     if((it + 1) % thin == 0 && save < n_saved) {
       mu_trace.slice(save) = s->mu;
       m_trace.slice(save) = s->m;
+      lambda_2_trace(save) = s->lambda_2;
       for(uword k = 0; k < K; k++) {
         cov_trace.slice(save).cols(k * P, (k + 1) * P - 1) = s->cov.slice(k);
       }
@@ -690,7 +708,7 @@ Rcpp::List priorOnlyStructuredChain(
     Rcpp::Named("xi") = s->xi,
     Rcpp::Named("kappa") = s->kappa,
     Rcpp::Named("delta_2") = s->delta_2,
-    Rcpp::Named("lambda_2") = s->lambda_2,
+    Rcpp::Named("lambda_2") = lambda_2_trace,
     Rcpp::Named("feature_var") = s->hierarchy_feature_var
   );
 }

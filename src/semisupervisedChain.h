@@ -86,6 +86,12 @@ struct ChainSettings {
   double hierarchy_kappa, hierarchy_kappa_shape, hierarchy_kappa_rate,
     hierarchy_node_scale;
 
+  // Half-normal prior scale for the shift standard deviation (0: the
+  // default inverse-gamma prior on lambda_2) and the translation move
+  // (see mvnSampler.h).
+  double shift_sd_prior_scale;
+  bool translate_locations;
+
   // Sampler state to resume from (see continueChain()); empty to start
   // from the defaults.
   Rcpp::List warm_start;
@@ -128,6 +134,8 @@ struct ChainSettings {
     hierarchy_kappa_rate(settings.containsElementNamed("hierarchy_kappa_rate") ? Rcpp::as<double>(settings["hierarchy_kappa_rate"]) : 1.0),
     hierarchy_node_scale(settings.containsElementNamed("hierarchy_node_scale") ? Rcpp::as<double>(settings["hierarchy_node_scale"]) : 1.0),
     hierarchy_share_scales(settings.containsElementNamed("hierarchy_share_scales") && Rcpp::as<bool>(settings["hierarchy_share_scales"])),
+    shift_sd_prior_scale(settings.containsElementNamed("shift_sd_prior_scale") ? Rcpp::as<double>(settings["shift_sd_prior_scale"]) : 0.0),
+    translate_locations(settings.containsElementNamed("translate_locations") && Rcpp::as<bool>(settings["translate_locations"])),
     warm_start(Rcpp::as<Rcpp::List>(settings["warm_start"])) {}
 };
 
@@ -343,6 +351,8 @@ Rcpp::List runSemisupervisedChain(
   extras.allocate(n_saved, K);
 
   s.kappa = cs.kappa;
+  s.shift_sd_prior_scale = cs.shift_sd_prior_scale;
+  s.translate_locations = cs.translate_locations;
   s.initialiseClassHierarchy(cs.class_hierarchy, cs.sample_hierarchy_kappa,
     cs.hierarchy_kappa, cs.hierarchy_kappa_shape, cs.hierarchy_kappa_rate,
     cs.sample_hierarchy_node_scale, cs.hierarchy_node_scale, cs.hierarchy_share_scales);
@@ -468,7 +478,12 @@ Rcpp::List runSemisupervisedChain(
       // update.
       s.mu_proposal_window = robbinsMonroUpdate(s.mu_proposal_window, meanAcceptanceOccupied(s.mu_count - prev_mu_count, s.N_k, 0.234), 0.234, n_adapt);
       extras.adapt(s, n_adapt);
-      s.m_proposal_window = robbinsMonroUpdate(s.m_proposal_window, arma::mean(arma::conv_to<arma::vec>::from(s.m_count - prev_m_count)), 0.234, n_adapt);
+      // Under the half-normal shift-scale prior the shifts are drawn
+      // exactly (always "accepted"), so there is no step size to adapt;
+      // the window keeps its starting value for predictNewBatch().
+      if(s.shift_sd_prior_scale <= 0.0) {
+        s.m_proposal_window = robbinsMonroUpdate(s.m_proposal_window, arma::mean(arma::conv_to<arma::vec>::from(s.m_count - prev_m_count)), 0.234, n_adapt);
+      }
       s.S_proposal_window = robbinsMonroUpdateReciprocal(s.S_proposal_window, arma::mean(arma::conv_to<arma::vec>::from(s.S_count - prev_S_count)), 0.234, n_adapt);
       if(cs.include_interaction) {
         s.gamma_proposal_window = robbinsMonroUpdate(s.gamma_proposal_window, arma::mean(arma::conv_to<arma::vec>::from(arma::vectorise(s.gamma_count - prev_gamma_count))), 0.234, n_adapt);

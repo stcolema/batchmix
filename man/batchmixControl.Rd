@@ -19,7 +19,8 @@ batchmixControl(
   s_scale_proposal_window = 0.1,
   auto_tune = TRUE,
   n_burn = NULL,
-  gp_sampler = c("auto", "ess", "rw", "pg")
+  gp_sampler = c("auto", "ess", "rw", "pg"),
+  translate_locations = FALSE
 )
 
 \method{print}{batchmix_control}(x, ...)
@@ -75,6 +76,16 @@ concentration's Metropolis-Hastings update; only used if
 \code{sample_s_scale} is \code{TRUE} (see
 \code{\link{batchSemiSupervisedMixtureModel}}).}
 
+\item{auto_tune}{Logical; if \code{TRUE} (the default), every proposal
+window above is adapted during the first \code{n_burn} iterations via
+Robbins-Monro diminishing adaptation, instead of staying fixed at the
+value passed in.}
+
+\item{n_burn}{Number of iterations treated as burn-in for proposal-window
+adaptation; ignored if \code{auto_tune} is \code{FALSE}. Defaults to half
+of \code{n_iter} (resolved by \code{\link{runBatchMix}}, not here, since
+\code{n_iter} is not known at \code{control} construction time).}
+
 \item{gp_sampler}{Update of the batch-weight logits when
 \code{batch_weight_prior} is \code{"gp"}: \code{"auto"} (the default),
 \code{"pg"} for two classes (\code{K_max = 2}) and \code{"ess"} otherwise;
@@ -88,15 +99,17 @@ random-walk Metropolis-Hastings step per class with proposal window
 \code{eta_proposal_window}. Predicting a new batch always uses the random
 walk. The sampler used is recorded on the fit.}
 
-\item{auto_tune}{Logical; if \code{TRUE} (the default), every proposal
-window above is adapted during the first \code{n_burn} iterations via
-Robbins-Monro diminishing adaptation, instead of staying fixed at the
-value passed in.}
-
-\item{n_burn}{Number of iterations treated as burn-in for proposal-window
-adaptation; ignored if \code{auto_tune} is \code{FALSE}. Defaults to half
-of \code{n_iter} (resolved by \code{\link{runBatchMix}}, not here, since
-\code{n_iter} is not known at \code{control} construction time).}
+\item{translate_locations}{Logical, default \code{FALSE}. If \code{TRUE},
+each sweep adds an exact Gibbs draw of a common translation \eqn{c}:
+every class mean becomes \eqn{\mu_k - c} and every batch shift
+\eqn{m_b + c}. The likelihood depends only on \eqn{\mu_k + m_b}, so only
+the priors locate this common level, and the one-at-a-time updates of
+\eqn{\mu_k} and \eqn{m_b} explore it very slowly (an effective sample
+size of a few per thousand sweeps in our checks). Slow mixing here biases
+the shift-scale hyperparameter and predictions for new batches; it does
+not affect \eqn{\mu_k + m_b}. The move leaves the posterior unchanged
+(Liu and Sabatti, 2000) and has nothing to tune. It is off by default
+only so that existing analyses reproduce exactly.}
 
 \item{x}{An object of class \code{batchmix_control}.}
 

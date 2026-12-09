@@ -64,6 +64,7 @@ runBatchMix(
   hierarchy_node_scale = 1,
   sample_hierarchy_node_scale = TRUE,
   hierarchy_share_scales = FALSE,
+  shift_sd_prior_scale = NULL,
   column_type = NULL,
   censor_code = NULL,
   verbose = TRUE,
@@ -445,6 +446,28 @@ so a rare class's covariance is usually the less well determined of the
 two; this shares part of it. Returned as
 \code{hierarchy_scale_node}, \code{hierarchy_scale_sd} and
 \code{hierarchy_scale_node_sd}. The correlation matrices are not shared.}
+
+\item{shift_sd_prior_scale}{\code{NULL} (the default) or a positive
+number. The batch shifts have prior \eqn{m_{p,b} \sim N(c_{p,b}, \delta^2
+\lambda^2)}, with \eqn{c_{p,b}} zero or the \code{batch_info} regression and
+\eqn{\delta^2} the mean marginal variance of \code{X}. By default
+\eqn{\lambda^2 \sim} InvGamma(3, 1). That prior has no mass near zero
+(\eqn{P(\lambda < 0.2) \approx 5 \times 10^{-9}}), and \eqn{\delta^2}
+includes the separation between classes, so it rules out batch effects
+that are small relative to the spread of the data and, with few batches,
+inflates the estimated shift scale and the width of predictions for new
+batches. A number here replaces it with \eqn{\lambda \sim}
+half-normal(0, \code{shift_sd_prior_scale}), which has its mode at zero;
+Gelman (2006) makes the case against inverse-gamma priors on group-level
+variances and for half-t priors on the standard deviation, of which the
+half-normal is the limit. The scale is still a choice: 0.5, the same as
+\code{batch_info_scale}, says a batch standard deviation larger than the
+data's (\eqn{\lambda > 1}) has prior probability about 0.05. Needs
+\code{m_scale = NULL}; not available for \code{type = "MVT"}. With this
+prior, \eqn{\lambda} (and, with \code{batch_info}, the covariate effects)
+are drawn with the shifts integrated out and the shifts are then drawn
+exactly. This avoids the funnel between a small \eqn{\lambda} and the
+shifts that traps one-at-a-time updates.}
 
 \item{column_type}{Only used if \code{type} is 'MVN_MIXED': a P-vector, 0
 for a continuous column, 1 for a binary column observed via a probit

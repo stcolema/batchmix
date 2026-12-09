@@ -76,8 +76,15 @@ test_that("class_hierarchy is validated", {
 # against its own prior). Each new parameter is standardised by its prior
 # given its parents, so a wrong conditional, Jacobian or kernel centre shows
 # as a departure from a standard distribution.
-for (lkj in c(FALSE, TRUE)) {
-  test_that(sprintf("batch covariates and class hierarchy recover their prior (%s)", if (lkj) "MVN_LKJ" else "MVN"), {
+# The second pair adds the half-normal shift-SD prior and the translation
+# move, which must also leave the prior invariant. With the likelihood off
+# the collapsed shift update reduces to exact prior draws, so these runs
+# check its prior algebra only; the Geweke test in inst/experiments/geweke
+# checks it with the likelihood on.
+for (cfg in list(c(lkj = 0, hn = 0, tr = 0), c(lkj = 1, hn = 0, tr = 0), c(lkj = 0, hn = 0.5, tr = 1), c(lkj = 1, hn = 0.5, tr = 1))) {
+  lkj <- cfg[["lkj"]] == 1
+  test_that(sprintf("structured priors recover their prior (%s, shift-SD prior %s, translation %s)",
+    if (lkj) "MVN_LKJ" else "MVN", if (cfg[["hn"]] > 0) "half-normal" else "inverse gamma", cfg[["tr"]] == 1), {
     skip_on_cran()
     set.seed(11)
     N <- 12
@@ -90,7 +97,8 @@ for (lkj in c(FALSE, TRUE)) {
     A <- cbind(n1 = c(1, 1, 0))
     out <- priorOnlyStructuredChain(
       X, K, B, rep_len(0:2, N), rep_len(0:3, N), 100000, 10, lkj,
-      unname(prep$Z), as.integer(prep$group - 1), 0.5, A, lkj, 0.3
+      unname(prep$Z), as.integer(prep$group - 1), 0.5, A, lkj, 0.3,
+      shift_sd_prior_scale = cfg[["hn"]], translate = cfg[["tr"]] == 1
     )
     n <- dim(out$m)[3]
     g <- prep$group
@@ -102,9 +110,12 @@ for (lkj in c(FALSE, TRUE)) {
     }, numeric(P * length(g)))
     sp_expect_follows(z_alpha, stats::qnorm, "standardised covariate effects")
     z_m <- vapply(seq_len(n), function(i) {
-      (out$m[, , i] - out$coef[, , i] %*% t(prep$Z)) / sqrt(out$delta_2 * out$lambda_2)
+      (out$m[, , i] - out$coef[, , i] %*% t(prep$Z)) / sqrt(out$delta_2 * out$lambda_2[i])
     }, numeric(P * B))
     sp_expect_follows(z_m, stats::qnorm, "shift residual given covariate effects")
+    if (cfg[["hn"]] > 0) {
+      sp_expect_follows(sqrt(out$lambda_2), q_half_normal(cfg[["hn"]]), "shift standard deviation (half-normal)")
+    }
 
     sp_expect_follows(out$hierarchy_kappa, function(p) stats::qgamma(p, 1, 1), "hierarchy kappa")
     sp_expect_follows(out$omega, q_half_normal(1), "hierarchy node scale")
@@ -114,7 +125,11 @@ for (lkj in c(FALSE, TRUE)) {
       stat <- vapply(seq_len(n), function(i) {
         d <- out$mu[, k, i] - (out$xi + out$node[, , i] * A[k, 1])
         kap <- if (A[k, 1] == 1) out$hierarchy_kappa[i] else out$kappa
-        kap * drop(t(d) %*% solve(out$cov[, (k - 1) * P + seq_len(P), i], d))
+        # d' Sigma^-1 d = z' R^-1 z with z = d / sigma: the same number,
+        # without inverting a covariance whose scales differ by e^20.
+        S <- out$cov[, (k - 1) * P + seq_len(P), i]
+        z <- d / sqrt(diag(S))
+        kap * drop(t(z) %*% solve(stats::cov2cor(S), z))
       }, numeric(1))
       sp_expect_follows(stat, function(p) stats::qchisq(p, P), sprintf("class %d mean given its prior centre", k))
     }
@@ -255,4 +270,53 @@ test_that("simulatePriorPredictive() accepts the new priors", {
   )
   expect_length(out, 2)
   expect_equal(dim(out[[1]]$X), dim(sim$data))
+})
+
+test_that("the half-normal shift-scale prior and the translation move run, continue and predict", {
+  sim <- sp_sim(seed = 3)
+  ctrl <- batchmixControl(translate_locations = TRUE)
+  expect_true(ctrl$translate_locations)
+  expect_error(batchmixControl(translate_locations = NA), "translate_locations")
+  for (type in c("MVN", "MVN_LKJ", "MVN_MIXED")) {
+    fit <- runBatchMix(sim$data, 60, 10, sim$batch_vec, type,
+      initial_labels = sim$labels, fixed = sim$fixed, K_max = 3,
+      batch_info = sp_batch_info, shift_sd_prior_scale = 0.5, control = ctrl, verbose = FALSE
+    )
+    expect_equal(fit$shift_sd_prior_scale, 0.5, label = type)
+    expect_true(fit$translate_locations, label = type)
+    expect_true(all(is.finite(fit$lambda_2) & fit$lambda_2 > 0), label = type)
+    # The shifts are drawn exactly, so their window is not adapted.
+    expect_equal(fit$final_m_proposal_window, batchmixControl()$m_proposal_window, label = type)
+    more <- continueChain(fit, sim$data, sim$fixed, sim$batch_vec, 20)
+    expect_equal(more$shift_sd_prior_scale, 0.5, label = type)
+    expect_true(more$translate_locations, label = type)
+  }
+  pc <- processMCMCChain(fit, 2)
+  pr <- predictNewBatch(pc, sim$data, sim$batch_vec, new_batch_info = sp_batch_info[2, ])
+  expect_true(all(is.finite(pr$shift_draws)))
+
+  expect_error(
+    runBatchMix(sim$data, 20, 10, sim$batch_vec, "MVT",
+      initial_labels = sim$labels, fixed = sim$fixed, K_max = 3, shift_sd_prior_scale = 0.5, verbose = FALSE
+    ),
+    "not available for type = 'MVT'"
+  )
+  expect_error(
+    runBatchMix(sim$data, 20, 10, sim$batch_vec, "MVN",
+      initial_labels = sim$labels, fixed = sim$fixed, K_max = 3, shift_sd_prior_scale = 0.5, m_scale = 0.1,
+      verbose = FALSE
+    ),
+    "fixed m_scale"
+  )
+  expect_error(
+    runBatchMix(sim$data, 20, 10, sim$batch_vec, "MVN",
+      initial_labels = sim$labels, fixed = sim$fixed, K_max = 3, shift_sd_prior_scale = -1, verbose = FALSE
+    ),
+    "single positive number"
+  )
+  plain <- runBatchMix(sim$data, 20, 10, sim$batch_vec, "MVN",
+    initial_labels = sim$labels, fixed = sim$fixed, K_max = 3, verbose = FALSE
+  )
+  expect_null(plain$shift_sd_prior_scale)
+  expect_null(plain$translate_locations)
 })

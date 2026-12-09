@@ -150,7 +150,9 @@ public:
   // given alpha / tau_g and m (non-centred), so that neither a strongly nor
   // a weakly informed tau_g stalls (the interweaving of Yu & Meng, 2011,
   // J. Comput. Graph. Statist. 20(3); Papaspiliopoulos, Roberts & Skold,
-  // 2007, Statist. Sci. 22(1)).
+  // 2007, Statist. Sci. 22(1)). Under the half-normal shift-scale prior,
+  // alpha and the centred tau_g step are instead drawn with the shifts
+  // integrated out, inside sampleShiftsCollapsed().
   bool use_batch_info = false, sample_batch_info_scale = true;
   arma::mat batch_info_Z, batch_info_coef;
   arma::uvec batch_info_group;
@@ -165,6 +167,11 @@ public:
   void updateBatchShiftPriorMean();
   void sampleBatchInfoPrior();
   void updateBatchInfo();
+  arma::vec batchInfoEffectSd();
+  void sampleBatchInfoCoef();
+  void sampleBatchInfoCoefCollapsed(const arma::cube& W, const arma::mat& v);
+  void sampleBatchInfoScaleCentred();
+  void sampleBatchInfoScaleNonCentred();
 
   // ===========================================================================
   // Class hierarchy (opt-in; use_class_hierarchy). Known relationships
@@ -262,9 +269,41 @@ public:
   virtual void sampleSPrior();
   void sampleMPrior();
   
-  // M_scale hyperparameter
+  // M_scale hyperparameter. By default lambda_2 ~ InvGamma(a, b), so the
+  // shift standard deviation is sqrt(delta_2 * lambda_2). If
+  // shift_sd_prior_scale > 0, sqrt(lambda_2) instead has a half-normal
+  // prior with that scale (opt-in): unlike the inverse gamma it puts
+  // positive density at zero, so it does not rule out small batch effects
+  // (Gelman, 2006, Bayesian Anal. 1(3)).
+  double shift_sd_prior_scale = 0.0;
   void sampleMScalePrior();
   void sampleMScalePosterior();
+
+  // With that prior, lambda_2 given the shifts has an improper-looking
+  // spike at zero whenever the shifts sit near their prior centre (it
+  // behaves like lambda^-(PB-1)), and the shifts given a tiny lambda_2
+  // cannot move: a funnel that traps the one-at-a-time updates. Instead,
+  // for the Gaussian likelihoods each batch's shift given everything else
+  // is Gaussian, log L(m_b) = -m_b' H_b m_b / 2 + h_b' m_b + const, so
+  // lambda is drawn with every m_b integrated out and the m_b are then
+  // drawn exactly given lambda: a partially collapsed Gibbs step (van Dyk
+  // & Park, 2008, J. Am. Statist. Assoc. 103(482)). shiftLikelihoodTerms()
+  // fills H (P x P x B) and h (P x B); the prior-only samplers override it
+  // to return zeros, and the Student-t sampler, whose shift conditional is
+  // not Gaussian, refuses.
+  virtual void shiftLikelihoodTerms(arma::cube& H, arma::mat& h);
+  void sampleShiftsCollapsed();
+
+  // Translation move (opt-in; translate_locations). The likelihood depends
+  // on mu_k and m_b only through mu_k + m_b, so (mu_k - c, m_b + c) leaves
+  // it unchanged for any c in R^P and only the priors decide where the
+  // common level sits. Updating mu and m one at a time moves along this
+  // direction very slowly. This draws c from its exact (Gaussian)
+  // conditional and applies it: the generalised Gibbs step for the
+  // translation group (Liu & Sabatti, 2000, Biometrika 87(2)), which leaves
+  // the posterior invariant and has nothing to tune.
+  bool translate_locations = false;
+  void translateLocations();
 
   // Batch-scale concentration hyperparameter (opt-in; see sample_s_scale
   // above). No closed-form Gibbs update exists (unlike lambda_2's conjugate

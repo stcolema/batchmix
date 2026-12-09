@@ -69,6 +69,17 @@
 #' random-walk Metropolis-Hastings step per class with proposal window
 #' \code{eta_proposal_window}. Predicting a new batch always uses the random
 #' walk. The sampler used is recorded on the fit.
+#' @param translate_locations Logical, default \code{FALSE}. If \code{TRUE},
+#' each sweep adds an exact Gibbs draw of a common translation \eqn{c}:
+#' every class mean becomes \eqn{\mu_k - c} and every batch shift
+#' \eqn{m_b + c}. The likelihood depends only on \eqn{\mu_k + m_b}, so only
+#' the priors locate this common level, and the one-at-a-time updates of
+#' \eqn{\mu_k} and \eqn{m_b} explore it very slowly (an effective sample
+#' size of a few per thousand sweeps in our checks). Slow mixing here biases
+#' the shift-scale hyperparameter and predictions for new batches; it does
+#' not affect \eqn{\mu_k + m_b}. The move leaves the posterior unchanged
+#' (Liu and Sabatti, 2000) and has nothing to tune. It is off by default
+#' only so that existing analyses reproduce exactly.
 #' @param auto_tune Logical; if \code{TRUE} (the default), every proposal
 #' window above is adapted during the first \code{n_burn} iterations via
 #' Robbins-Monro diminishing adaptation, instead of staying fixed at the
@@ -101,7 +112,8 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
                             s_scale_proposal_window = 0.1,
                             auto_tune = TRUE,
                             n_burn = NULL,
-                            gp_sampler = c("auto", "ess", "rw", "pg")) {
+                            gp_sampler = c("auto", "ess", "rw", "pg"),
+                            translate_locations = FALSE) {
   gp_sampler <- match.arg(gp_sampler)
   control <- list(
     mu_proposal_window = mu_proposal_window,
@@ -117,10 +129,11 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
     s_scale_proposal_window = s_scale_proposal_window,
     auto_tune = auto_tune,
     n_burn = n_burn,
-    gp_sampler = gp_sampler
+    gp_sampler = gp_sampler,
+    translate_locations = translate_locations
   )
 
-  window_fields <- setdiff(names(control), c("auto_tune", "n_burn", "gp_sampler"))
+  window_fields <- setdiff(names(control), c("auto_tune", "n_burn", "gp_sampler", "translate_locations"))
   for (field in window_fields) {
     value <- control[[field]]
     if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || value <= 0) {
@@ -129,6 +142,10 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
         call. = FALSE
       )
     }
+  }
+
+  if (!is.logical(translate_locations) || length(translate_locations) != 1L || is.na(translate_locations)) {
+    stop("batchmixControl(): `translate_locations` must be a single logical value (TRUE/FALSE).", call. = FALSE)
   }
 
   if (!is.logical(auto_tune) || length(auto_tune) != 1L || is.na(auto_tune)) {
@@ -149,11 +166,12 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
 print.batchmix_control <- function(x, ...) {
   cat("<batchmix control>\n")
   cat(sprintf(
-    "  auto_tune = %s, n_burn = %s\n",
-    x$auto_tune, if (is.null(x$n_burn)) "NULL (defaults to n_iter / 2)" else x$n_burn
+    "  auto_tune = %s, n_burn = %s, translate_locations = %s\n",
+    x$auto_tune, if (is.null(x$n_burn)) "NULL (defaults to n_iter / 2)" else x$n_burn,
+    isTRUE(x$translate_locations)
   ))
   cat("  Proposal windows (starting values if auto_tune = TRUE, fixed otherwise):\n")
-  window_fields <- setdiff(names(x), c("auto_tune", "n_burn"))
+  window_fields <- setdiff(names(x), c("auto_tune", "n_burn", "translate_locations"))
   for (field in window_fields) {
     cat(sprintf("    %-35s %s\n", field, format(x[[field]])))
   }

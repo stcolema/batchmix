@@ -1,0 +1,42 @@
+failed fits: 0 
+         arm use_info signal  rmse coverage width shift_sd true_resid_sd
+1    default    FALSE  FALSE 1.270    0.933  4.85    1.424         1.026
+2  translate    FALSE  FALSE 1.018    0.964  4.32    1.221         1.026
+3      hn0.5    FALSE  FALSE 1.030    0.872  3.70    1.040         1.026
+4     hn0.25    FALSE  FALSE 1.015    0.883  3.54    0.992         1.026
+5        hn1    FALSE  FALSE 1.015    0.900  3.79    1.053         1.026
+6    default     TRUE  FALSE 1.433    0.947  5.89    1.553         1.026
+7  translate     TRUE  FALSE 1.072    0.956  4.87    1.204         1.026
+8      hn0.5     TRUE  FALSE 1.099    0.850  4.02    0.942         1.026
+9     hn0.25     TRUE  FALSE 1.120    0.853  3.76    0.884         1.026
+10       hn1     TRUE  FALSE 1.114    0.864  4.03    0.953         1.026
+11   default    FALSE   TRUE 1.720    0.847  5.68    1.675         0.203
+12 translate    FALSE   TRUE 1.406    0.933  5.23    1.476         0.203
+13     hn0.5    FALSE   TRUE 1.427    0.889  4.92    1.385         0.203
+14    hn0.25    FALSE   TRUE 1.422    0.856  4.57    1.292         0.203
+15       hn1    FALSE   TRUE 1.424    0.914  5.08    1.426         0.203
+16   default     TRUE   TRUE 1.158    0.986  5.93    1.502         0.203
+17 translate     TRUE   TRUE 0.541    1.000  4.70    1.096         0.203
+18     hn0.5     TRUE   TRUE 0.283    0.956  1.32    0.224         0.203
+19    hn0.25     TRUE   TRUE 0.282    0.944  1.30    0.219         0.203
+20       hn1     TRUE   TRUE 0.290    0.953  1.32    0.225         0.203
+
+Paired differences against the default arm: mean (sd) over datasets
+         arm use_info signal         d_rmse        d_width
+1  translate    FALSE  FALSE -0.252 (0.564) -0.535 (1.358)
+2      hn0.5    FALSE  FALSE -0.240 (0.545) -1.149 (1.544)
+3     hn0.25    FALSE  FALSE -0.254 (0.557) -1.313 (1.502)
+4        hn1    FALSE  FALSE -0.255 (0.553) -1.063 (1.547)
+5  translate     TRUE  FALSE -0.361 (0.735) -1.018 (1.342)
+6      hn0.5     TRUE  FALSE -0.335 (0.732) -1.867 (1.461)
+7     hn0.25     TRUE  FALSE -0.314 (0.740) -2.133 (1.433)
+8        hn1     TRUE  FALSE -0.320 (0.734) -1.859 (1.454)
+9  translate    FALSE   TRUE -0.314 (0.692) -0.454 (1.060)
+10     hn0.5    FALSE   TRUE -0.293 (0.648) -0.760 (1.154)
+11    hn0.25    FALSE   TRUE -0.298 (0.669) -1.112 (1.109)
+12       hn1    FALSE   TRUE -0.296 (0.673) -0.598 (1.179)
+13 translate     TRUE   TRUE -0.618 (0.724) -1.232 (1.414)
+14     hn0.5     TRUE   TRUE -0.876 (0.738) -4.609 (1.698)
+15    hn0.25     TRUE   TRUE -0.877 (0.738) -4.630 (1.696)
+16       hn1     TRUE   TRUE -0.868 (0.735) -4.604 (1.686)
+DONE

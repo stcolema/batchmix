@@ -794,12 +794,16 @@ double rTruncNormPositive(double mean, double sd) {
     }
     return std::max(mean, 0.0);
   }
+  // Robert (1995) exponential proposal for the excess e = z - l > 0. The
+  // draw is returned as sd * e, not mean + sd * z: far in the tail mean and
+  // sd * z nearly cancel, and the difference could round to zero or below.
   double rate = 0.5 * (l + std::sqrt(l * l + 4.0));
   for (arma::uword iter = 0; iter < 10000; iter++) {
-    double z = l - std::log(arma::randu<double>()) / rate;
-    if (std::log(arma::randu<double>()) <= -0.5 * (z - rate) * (z - rate)) {
-      return mean + sd * z;
+    double e = -std::log(arma::randu<double>()) / rate;
+    double d = l + e - rate;
+    if (std::log(arma::randu<double>()) <= -0.5 * d * d) {
+      return sd * e;
     }
   }
-  return mean + sd * l;
+  return sd / rate;
 }

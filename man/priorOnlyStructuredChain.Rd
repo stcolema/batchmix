@@ -18,7 +18,9 @@ priorOnlyStructuredChain(
   batch_info_scale,
   A,
   share_scales,
-  m_scale
+  m_scale,
+  shift_sd_prior_scale = 0,
+  translate = FALSE
 )
 }
 \arguments{
@@ -44,7 +46,13 @@ hierarchy off.}
 
 \item{share_scales}{Share the marginal standard deviations (MVN_LKJ).}
 
-\item{m_scale}{The (fixed) batch-shift prior scale lambda^2.}
+\item{m_scale}{The batch-shift prior scale lambda^2 (fixed unless
+shift_sd_prior_scale > 0).}
+
+\item{shift_sd_prior_scale}{If positive, sample sqrt(lambda^2) under a
+half-normal prior with this scale.}
+
+\item{translate}{Run the translation move.}
 }
 \value{
 A list of traces and the fixed scales needed to standardise them.
