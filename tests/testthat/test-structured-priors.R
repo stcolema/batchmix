@@ -1,7 +1,6 @@
-# Batch-level covariates (`batch_info`) and the class hierarchy
-# (`class_hierarchy`, `hierarchy_share_scales`): coding of the inputs, the
-# prior each update targets, and the plumbing through fitting, continuing and
-# prediction.
+# Batch-level covariates (`batch_info`), the half-normal shift-SD prior and
+# the translation move: coding of the inputs, the prior each update targets,
+# and the plumbing through fitting, continuing and prediction.
 
 sp_bm_se <- function(x, n_batches = 40) {
   batches <- split(x, cut(seq_along(x), n_batches, labels = FALSE))
@@ -50,27 +49,6 @@ test_that("batch_info is aligned to batches and coded as centred columns", {
   expect_error(.prepareBatchInfo(sp_batch_info[1:5, ], 1:6, 6), "one row per batch|no row for batch")
 })
 
-test_that("class_hierarchy is validated", {
-  A <- cbind(lymphoid = c(1, 1, 0))
-  labels0 <- c(0, 1, 2, 0, 1, 2)
-  fixed <- c(1, 1, 1, 0, 0, 0)
-  expect_equal(dim(.prepareClassHierarchy(A, 3, c("1", "2", "3"), labels0, fixed)), c(3, 1))
-  expect_error(
-    .prepareClassHierarchy(A, 3, c("1", "2", "3"), labels0, c(0, 0, 1, 0, 0, 0)),
-    "needs labelled items"
-  )
-  expect_warning(
-    .prepareClassHierarchy(cbind(A, solo = c(0, 0, 1)), 3, c("1", "2", "3"), labels0, fixed),
-    "single class"
-  )
-  expect_error(.prepareClassHierarchy(A[1:2, , drop = FALSE], 3, c("1", "2", "3"), labels0, fixed), "one row per class")
-  expect_error(.prepareClassHierarchy(A * 2, 3, c("1", "2", "3"), labels0, fixed), "0/1")
-  # Rows named by label are put in label order.
-  B_named <- A[c(3, 1, 2), , drop = FALSE]
-  rownames(B_named) <- c("c", "a", "b")
-  expect_equal(unname(.prepareClassHierarchy(B_named, 3, c("a", "b", "c"), labels0, fixed)[, 1]), c(1, 1, 0))
-})
-
 # With the likelihood switched off the whole sweep, new updates included,
 # must leave the prior invariant (Talts et al., 2018, on checking a sampler
 # against its own prior). Each new parameter is standardised by its prior
@@ -94,10 +72,9 @@ for (cfg in list(c(lkj = 0, hn = 0, tr = 0), c(lkj = 1, hn = 0, tr = 0), c(lkj =
     X <- matrix(stats::rnorm(N * P), N, P)
     bi <- data.frame(op = c("a", "a", "b", "b"), age = c(1, 2, 4, 7))
     prep <- .prepareBatchInfo(bi, 1:4, 4)
-    A <- cbind(n1 = c(1, 1, 0))
     out <- priorOnlyStructuredChain(
       X, K, B, rep_len(0:2, N), rep_len(0:3, N), 100000, 10, lkj,
-      unname(prep$Z), as.integer(prep$group - 1), 0.5, A, lkj, 0.3,
+      unname(prep$Z), as.integer(prep$group - 1), 0.5, 0.3,
       shift_sd_prior_scale = cfg[["hn"]], translate = cfg[["tr"]] == 1
     )
     n <- dim(out$m)[3]
@@ -117,14 +94,10 @@ for (cfg in list(c(lkj = 0, hn = 0, tr = 0), c(lkj = 1, hn = 0, tr = 0), c(lkj =
       sp_expect_follows(sqrt(out$lambda_2), q_half_normal(cfg[["hn"]]), "shift standard deviation (half-normal)")
     }
 
-    sp_expect_follows(out$hierarchy_kappa, function(p) stats::qgamma(p, 1, 1), "hierarchy kappa")
-    sp_expect_follows(out$omega, q_half_normal(1), "hierarchy node scale")
-    z_node <- vapply(seq_len(n), function(i) out$node[, , i] / (out$omega[i] * sqrt(out$feature_var)), numeric(P))
-    sp_expect_follows(z_node, stats::qnorm, "standardised node effects")
     for (k in seq_len(K)) {
       stat <- vapply(seq_len(n), function(i) {
-        d <- out$mu[, k, i] - (out$xi + out$node[, , i] * A[k, 1])
-        kap <- if (A[k, 1] == 1) out$hierarchy_kappa[i] else out$kappa
+        d <- out$mu[, k, i] - out$xi
+        kap <- out$kappa
         # d' Sigma^-1 d = z' R^-1 z with z = d / sigma: the same number,
         # without inverting a covariance whose scales differ by e^20.
         S <- out$cov[, (k - 1) * P + seq_len(P), i]
@@ -132,19 +105,6 @@ for (cfg in list(c(lkj = 0, hn = 0, tr = 0), c(lkj = 1, hn = 0, tr = 0), c(lkj =
         kap * drop(t(z) %*% solve(stats::cov2cor(S), z))
       }, numeric(1))
       sp_expect_follows(stat, function(p) stats::qchisq(p, P), sprintf("class %d mean given its prior centre", k))
-    }
-
-    if (lkj) {
-      sp_expect_follows(out$scale_sd, q_half_normal(1), "shared log-sd residual scale")
-      sp_expect_follows(out$scale_node_sd, q_half_normal(1), "shared log-sd node scale")
-      for (k in seq_len(K)) {
-        z_sig <- vapply(seq_len(n), function(i) {
-          sig <- sqrt(diag(out$cov[, (k - 1) * P + seq_len(P), i]))
-          centre <- 0.5 * log(0.72) + out$scale_node[, , i] * A[k, 1]
-          (log(sig) - centre) / (if (A[k, 1] == 1) out$scale_sd[i] else 1)
-        }, numeric(P))
-        sp_expect_follows(z_sig, stats::qnorm, sprintf("class %d log sd given its prior centre", k))
-      }
     }
   })
 }
@@ -154,8 +114,7 @@ sp_sim <- function(seed = 1, n = 60) {
   generateStructuredBatchData(
     n_per_batch = n, P = 2, batch_info = sp_batch_info,
     batch_info_effect_sd = c(operator = 1.5, machine = 0.2, buffer_age = 0.5),
-    batch_shift_sd = 0.2, class_hierarchy = cbind(n1 = c(1, 1, 0)),
-    node_sd = 3, class_sd = 1, root_class_sd = 4, frac_known = 0.3
+    batch_shift_sd = 0.2, K = 3, class_mean_sd = 4, frac_known = 0.3
   )
 }
 
@@ -169,39 +128,22 @@ test_that("the simulator returns the documented structure", {
   expect_true(all(sim$labels %in% 1:3))
 })
 
-test_that("fits with batch_info and class_hierarchy run for every type, then continue and predict", {
+test_that("fits with batch_info run for every type, then continue and predict", {
   sim <- sp_sim()
   for (type in c("MVN", "MVT", "MVN_LKJ", "MVN_MIXED")) {
     fit <- runBatchMix(sim$data, 60, 10, sim$batch_vec, type,
       initial_labels = sim$labels, fixed = sim$fixed, K_max = 3,
-      batch_info = sp_batch_info, class_hierarchy = cbind(n1 = c(1, 1, 0)),
-      hierarchy_share_scales = type %in% c("MVN_LKJ", "MVN_MIXED"), verbose = FALSE
+      batch_info = sp_batch_info, verbose = FALSE
     )
     expect_equal(dim(fit$batch_info_coef), c(2, 6, 6), label = type)
     expect_equal(rownames(fit$batch_info_scale), c("operator", "machine", "buffer_age"))
-    expect_equal(dim(fit$hierarchy_node), c(2, 1, 6))
-    expect_length(fit$hierarchy_kappa, 6)
-    if (type %in% c("MVN_LKJ", "MVN_MIXED")) {
-      expect_length(fit$hierarchy_scale_sd, 6)
-    }
 
     cont <- continueChain(fit, sim$data, sim$fixed, sim$batch_vec, 30)
     expect_equal(dim(cont$batch_info_coef)[3], 9)
-    expect_equal(dim(cont$hierarchy_node)[3], 9)
-    expect_length(as.numeric(cont$hierarchy_kappa), 9)
 
     pc <- processMCMCChain(fit, 20)
     expect_equal(dim(pc$batch_info_coef)[3], 4)
-    expect_length(pc$hierarchy_kappa, 4)
   }
-
-  expect_error(
-    runBatchMix(sim$data, 20, 10, sim$batch_vec, "MVN",
-      initial_labels = sim$labels, fixed = sim$fixed, K_max = 3,
-      class_hierarchy = cbind(n1 = c(1, 1, 0)), hierarchy_share_scales = TRUE, verbose = FALSE
-    ),
-    "MVN_LKJ"
-  )
 })
 
 test_that("fixed hyperparameters stay fixed and nothing is added when the options are off", {
@@ -209,17 +151,14 @@ test_that("fixed hyperparameters stay fixed and nothing is added when the option
   fit <- runBatchMix(sim$data, 40, 10, sim$batch_vec, "MVN",
     initial_labels = sim$labels, fixed = sim$fixed, K_max = 3,
     batch_info = sp_batch_info, batch_info_scale = 0.7, sample_batch_info_scale = FALSE,
-    class_hierarchy = cbind(n1 = c(1, 1, 0)), hierarchy_kappa = 2,
-    hierarchy_node_scale = 0.4, sample_hierarchy_node_scale = FALSE, verbose = FALSE
+    verbose = FALSE
   )
   expect_true(all(fit$batch_info_scale == 0.7))
-  expect_true(all(fit$hierarchy_kappa == 2))
-  expect_true(all(fit$hierarchy_node_scale == 0.4))
 
   plain <- runBatchMix(sim$data, 40, 10, sim$batch_vec, "MVN",
     initial_labels = sim$labels, fixed = sim$fixed, K_max = 3, verbose = FALSE
   )
-  expect_false(any(grepl("batch_info|hierarchy", names(plain))))
+  expect_false(any(grepl("batch_info", names(plain))))
 })
 
 test_that("predictNewBatch() centres a new batch's shift on its covariates", {
@@ -265,8 +204,7 @@ test_that("predictNewBatch() centres a new batch's shift on its covariates", {
 test_that("simulatePriorPredictive() accepts the new priors", {
   sim <- sp_sim()
   out <- simulatePriorPredictive(sim$data, sim$batch_vec, K_max = 3, type = "MVN_LKJ",
-    batch_info = sp_batch_info, class_hierarchy = cbind(n1 = c(1, 1, 0)),
-    hierarchy_share_scales = TRUE, n_datasets = 2
+    batch_info = sp_batch_info, n_datasets = 2
   )
   expect_length(out, 2)
   expect_equal(dim(out[[1]]$X), dim(sim$data))

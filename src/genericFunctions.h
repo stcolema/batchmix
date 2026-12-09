@@ -377,7 +377,7 @@ double rpgInt(arma::uword h, double z);
 // "Slice sampling", Annals of Statistics 31(3), sections 4.1 and 4.2).
 // `log_f` is the log target up to a constant. It needs no tuning beyond an
 // initial bracket width `w`, which only affects efficiency. Used for the
-// scale hyperparameters of the batch-covariate and class-hierarchy priors,
+// scale hyperparameters of the batch-shift and batch-covariate priors,
 // whose conditionals are not of a standard form under a half-normal prior.
 template <class LogDensity>
 double sliceSample(double x0, LogDensity log_f, double w = 1.0,

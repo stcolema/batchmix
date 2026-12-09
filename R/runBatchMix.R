@@ -180,52 +180,6 @@
 #' \code{sample_batch_info_scale = FALSE}.
 #' @param sample_batch_info_scale Logical; if \code{TRUE} (the default) each
 #' \eqn{\tau_g} is estimated, otherwise held at \code{batch_info_scale}.
-#' @param class_hierarchy Optional known relationships between classes, so
-#' that related classes (e.g. cell types of one lineage) share information
-#' about their means: a \eqn{K_{max} \times J} 0/1 matrix with entry
-#' \eqn{(k, j)} equal to 1 if class \eqn{k} descends from internal node
-#' \eqn{j}. Include every ancestor of a class, so nested lineages are
-#' allowed; a class with an all-zero row is unrelated to the others. Rows
-#' are classes in the order of the sorted \code{initial_labels} (or matched
-#' by row names equal to those labels). The prior on the class means becomes
-#' \deqn{\mu_k \sim N(\xi + \textstyle\sum_j A_{kj} \nu_j, \Sigma_k / \kappa_k),
-#' \quad \nu_{pj} \sim N(0, \omega^2 g_p),}
-#' where \eqn{g_p} is the variance of feature \eqn{p}, \eqn{\omega} has a
-#' half-normal prior, and \eqn{\kappa_k} is \code{kappa} for a class with no
-#' ancestor (the original, diffuse prior) and a shared, estimated
-#' \eqn{\kappa_h} for classes under a node. \eqn{\kappa_h} measures how far
-#' classes sit from their lineage's location, in units of their own
-#' covariance. Every class under a node must have labelled items
-#' (\code{fixed}): unlabelled components can swap identity, which would make
-#' their place in the tree meaningless. With many items per class the data
-#' dominate each class mean and the hierarchy changes little; it matters for
-#' rare or sparsely labelled classes. The node effects are returned as
-#' \code{hierarchy_node} (\eqn{P \times J} per draw), with
-#' \code{hierarchy_kappa} and \code{hierarchy_node_scale}. Default
-#' \code{NULL}: no hierarchy.
-#' @param hierarchy_kappa \code{NULL} (the default) to estimate \eqn{\kappa_h}
-#' under a Gamma(\code{hierarchy_kappa_shape}, \code{hierarchy_kappa_rate})
-#' prior (mean 1: a class mean about one within-class standard deviation from
-#' its node), or a positive number to hold it fixed.
-#' @param hierarchy_kappa_shape,hierarchy_kappa_rate Shape and rate of the
-#' Gamma prior on \eqn{\kappa_h}.
-#' @param hierarchy_node_scale The scale of the half-normal prior on
-#' \eqn{\omega} (default 1, in units of each feature's standard deviation),
-#' or its fixed value if \code{sample_hierarchy_node_scale = FALSE}.
-#' @param sample_hierarchy_node_scale Logical; if \code{TRUE} (the default)
-#' \eqn{\omega} is estimated, otherwise held at \code{hierarchy_node_scale}.
-#' @param hierarchy_share_scales Logical, default \code{FALSE}. Only for
-#' \code{type = "MVN_LKJ"} or \code{"MVN_MIXED"} with a
-#' \code{class_hierarchy}: classes of a lineage also share their marginal
-#' standard deviations, \eqn{\log\sigma_{kp} \sim N(a + \sum_j A_{kj}
-#' \zeta_{pj}, s_h^2)} for a class under a node (a class with no ancestor
-#' keeps the fixed \eqn{N(a, 1)} prior), with \eqn{\zeta_{pj} \sim N(0,
-#' w^2)} and half-normal(0, 1) priors on \eqn{s_h} and \eqn{w}. For
-#' \eqn{P > 1} a class's covariance has more free parameters than its mean,
-#' so a rare class's covariance is usually the less well determined of the
-#' two; this shares part of it. Returned as
-#' \code{hierarchy_scale_node}, \code{hierarchy_scale_sd} and
-#' \code{hierarchy_scale_node_sd}. The correlation matrices are not shared.
 #' @param shift_sd_prior_scale \code{NULL} (the default) or a positive
 #' number. The batch shifts have prior \eqn{m_{p,b} \sim N(c_{p,b}, \delta^2
 #' \lambda^2)}, with \eqn{c_{p,b}} zero or the \code{batch_info} regression and
@@ -513,13 +467,6 @@ runBatchMix <- function(X,
                         batch_info = NULL,
                         batch_info_scale = 0.5,
                         sample_batch_info_scale = TRUE,
-                        class_hierarchy = NULL,
-                        hierarchy_kappa = NULL,
-                        hierarchy_kappa_shape = 1.0,
-                        hierarchy_kappa_rate = 1.0,
-                        hierarchy_node_scale = 1.0,
-                        sample_hierarchy_node_scale = TRUE,
-                        hierarchy_share_scales = FALSE,
                         shift_sd_prior_scale = NULL,
                         # -- MVN_MIXED-only --
                         column_type = NULL,
@@ -627,13 +574,6 @@ runBatchMix <- function(X,
     batch_info = batch_info,
     batch_info_scale = batch_info_scale,
     sample_batch_info_scale = sample_batch_info_scale,
-    class_hierarchy = class_hierarchy,
-    hierarchy_kappa = hierarchy_kappa,
-    hierarchy_kappa_shape = hierarchy_kappa_shape,
-    hierarchy_kappa_rate = hierarchy_kappa_rate,
-    hierarchy_node_scale = hierarchy_node_scale,
-    sample_hierarchy_node_scale = sample_hierarchy_node_scale,
-    hierarchy_share_scales = hierarchy_share_scales,
     shift_sd_prior_scale = shift_sd_prior_scale
   )
 

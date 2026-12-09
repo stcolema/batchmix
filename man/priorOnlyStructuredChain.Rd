@@ -2,7 +2,7 @@
 % Please edit documentation in R/RcppExports.R
 \name{priorOnlyStructuredChain}
 \alias{priorOnlyStructuredChain}
-\title{Prior-only chain with batch covariates and a class hierarchy (internal)}
+\title{Prior-only chain with batch covariates (internal)}
 \usage{
 priorOnlyStructuredChain(
   X,
@@ -16,8 +16,6 @@ priorOnlyStructuredChain(
   Z,
   group,
   batch_info_scale,
-  A,
-  share_scales,
   m_scale,
   shift_sd_prior_scale = 0,
   translate = FALSE
@@ -41,11 +39,6 @@ a zero-column Z switches batch covariates off.}
 \item{batch_info_scale}{Scale of the half-normal prior on each covariate's
 scale.}
 
-\item{A}{Class membership matrix (K x J); zero columns switch the
-hierarchy off.}
-
-\item{share_scales}{Share the marginal standard deviations (MVN_LKJ).}
-
 \item{m_scale}{The batch-shift prior scale lambda^2 (fixed unless
 shift_sd_prior_scale > 0).}
 
@@ -59,7 +52,7 @@ A list of traces and the fixed scales needed to standardise them.
 }
 \description{
 Runs the MVN or MVN_LKJ sweep, including the batch-covariate
-and class-hierarchy updates, with the data likelihood switched off, so
+updates, with the data likelihood switched off, so
 that the joint stationary law of every parameter is the prior (see the
 header of this file). Labels are held fixed.
 }

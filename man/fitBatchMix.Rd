@@ -50,8 +50,9 @@ structure and the other observed columns (MCAR is a special case) - not
 Missing Not At Random (e.g. values missing because they are large/small),
 which none of these sampler types attempt to model. The posterior draws
 of the completed data are returned separately as
-\code{mcmc_output$latent_data} (an N x P x saved-iterations array); the
-original \code{X} you pass in is never modified. \code{type = "MVN_MIXED"}
+\code{mcmc_output$latent_data} (an N x P x saved-iterations array, stored
+only when some entry is imputed, censored or binary, as otherwise it would
+duplicate \code{X}); the original \code{X} you pass in is never modified. \code{type = "MVN_MIXED"}
 additionally supports binary/probit columns and (non-missing) left/right
 censored entries via \code{column_type}/\code{censor_code} - see the
 'probit_missing_censored' vignette.}

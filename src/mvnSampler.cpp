@@ -174,7 +174,7 @@ void mvnSampler::sampleCovPrior() {
 
 void mvnSampler::sampleMuPrior() {
   for(uword k = 0; k < K; k++){
-    mu.col(k) = mvnrnd(classPriorMean(k), (1.0/classKappa(k)) * cov.slice(k), 1);
+    mu.col(k) = mvnrnd(xi, (1.0/kappa) * cov.slice(k), 1);
   }
 };
 
@@ -207,9 +207,6 @@ void mvnSampler::sampleFromPriors() {
     sampleMScalePrior();
   }
   sampleCovPrior();
-  if(use_class_hierarchy) {
-    sampleClassHierarchyPrior();
-  }
   sampleMuPrior();
   sampleSPrior();
   if(use_batch_info) {
@@ -366,14 +363,13 @@ void mvnSampler::sampleShiftsCollapsed() {
 
 void mvnSampler::translateLocations() {
   // Log density of c: -sum_b ||m_b + c - m0_b||^2 / (2 s^2)
-  //   - sum_k kappa_k (mu_k - c - mu0_k)' Sigma_k^-1 (mu_k - c - mu0_k) / 2,
+  //   - sum_k kappa (mu_k - c - xi)' Sigma_k^-1 (mu_k - c - xi) / 2,
   // so c ~ N(Q^-1 h, Q^-1) with the Q and h below.
   arma::mat Q = (B * batch_shift_prior_precision) * arma::eye(P, P);
   arma::vec h = batch_shift_prior_precision * arma::sum(m_prior_mean - m, 1);
   for(arma::uword k = 0; k < K; k++) {
-    double kappa_k = classKappa(k);
-    Q += kappa_k * cov_inv.slice(k);
-    h += kappa_k * (cov_inv.slice(k) * (mu.col(k) - classPriorMean(k)));
+    Q += kappa * cov_inv.slice(k);
+    h += kappa * (cov_inv.slice(k) * (mu.col(k) - xi));
   }
   Q = arma::symmatu(Q);
   arma::mat U;
@@ -618,8 +614,7 @@ double mvnSampler::muLogKernel(arma::uword k, arma::vec mu_k, arma::mat mean_sum
     cov_comb_inv.slices(k * B + B_inds)
   );
   
-  vec centre = classPriorMean(k);
-  score += -0.5 * as_scalar(classKappa(k) * ((mu_k - centre).t() *  cov_inv.slice(k) * (mu_k - centre)));
+  score += -0.5 * as_scalar(kappa * ((mu_k - xi).t() *  cov_inv.slice(k) * (mu_k - xi)));
   
   return score;
 };
@@ -643,8 +638,7 @@ double mvnSampler::covLogKernel(arma::uword k,
     cov_comb_inv
   );
   
-  vec centre = classPriorMean(k);
-  score += -0.5 * ( as_scalar((nu + P + 2) * cov_log_det + classKappa(k) * ((mu.col(k) - centre).t() * cov_inv * (mu.col(k) - centre)) + trace(scale * cov_inv)) );
+  score += -0.5 * ( as_scalar((nu + P + 2) * cov_log_det + kappa * ((mu.col(k) - xi).t() * cov_inv * (mu.col(k) - xi)) + trace(scale * cov_inv)) );
   
   return score;
 };
@@ -948,7 +942,7 @@ void mvnSampler::clusterMeanMetropolis() {
   
   for(arma::uword k = 0; k < K ; k++) {
     if(N_k(k) == 0){
-      mu_proposed = arma::mvnrnd(classPriorMean(k), (1.0/classKappa(k)) * cov.slice(k), 1);
+      mu_proposed = arma::mvnrnd(xi, (1.0/kappa) * cov.slice(k), 1);
       for(arma::uword b = 0; b < B; b++) {
         proposed_mean_sum.col(b) = mu_proposed + m.col(b);
         if(include_interaction) {
@@ -1089,9 +1083,6 @@ void mvnSampler::metropolisStep() {
     // (see updateClusterCovariance() in mvnSampler.h)
     updateClusterCovariance();
     clusterMeanMetropolis();
-    if(use_class_hierarchy) {
-      updateClassHierarchy();
-    }
 
     // Under the half-normal shift-scale prior the covariate effects are
     // updated inside sampleShiftsCollapsed().
@@ -1278,142 +1269,5 @@ void mvnSampler::sampleBatchInfoScaleNonCentred() {
     double tau_new = std::max(rTruncNormPositive(mean, 1.0 / std::sqrt(prec)), 1e-300);
     batch_info_scale(g) = tau_new;
     batch_info_coef.cols(cols) = a_tilde * tau_new;
-  }
-}
-
-// =============================================================================
-// Class hierarchy (opt-in; see mvnSampler.h for the model).
-
-void mvnSampler::initialiseClassHierarchy(
-  const arma::mat& A,
-  bool sample_kappa,
-  double kappa_init,
-  double kappa_shape,
-  double kappa_rate,
-  bool sample_node_scale,
-  double node_scale,
-  bool share_scales
-) {
-  use_class_hierarchy = A.n_cols > 0;
-  use_scale_hierarchy = use_class_hierarchy && share_scales;
-  if(!use_class_hierarchy) {
-    return;
-  }
-  if(A.n_rows != K) {
-    Rcpp::stop("class_hierarchy must have one row per component (K_max).");
-  }
-  if(!(kappa_init > 0.0) || !(kappa_shape > 0.0) || !(kappa_rate > 0.0) || !(node_scale > 0.0)) {
-    Rcpp::stop("class hierarchy: the dispersion and node-scale settings must be positive.");
-  }
-  hierarchy_A = A;
-  hierarchy_has_parent = arma::conv_to<arma::uvec>::from(arma::sum(A, 1) > 0);
-  sample_hierarchy_kappa = sample_kappa;
-  hierarchy_kappa = kappa_init;
-  hierarchy_kappa_shape = kappa_shape;
-  hierarchy_kappa_rate = kappa_rate;
-  sample_hierarchy_node_scale = sample_node_scale;
-  hierarchy_node_scale_prior_sd = node_scale;
-  hierarchy_node_scale = node_scale;
-
-  // Per-feature variance of the data: the scale of the node effects.
-  arma::mat X_imputed = imputeColumnMeans(X_raw);
-  hierarchy_feature_var = arma::var(X_imputed, 0, 0).t();
-  hierarchy_feature_var.elem(arma::find(hierarchy_feature_var <= 0.0)).fill(1.0);
-
-  hierarchy_node = arma::zeros<arma::mat>(P, A.n_cols);
-  if(use_scale_hierarchy) {
-    hierarchy_scale_node = arma::zeros<arma::mat>(P, A.n_cols);
-  }
-  kappa_k = arma::vec(K);
-  for(arma::uword k = 0; k < K; k++) {
-    kappa_k(k) = hierarchy_has_parent(k) ? hierarchy_kappa : kappa;
-  }
-  updateClassPriorMean();
-}
-
-void mvnSampler::updateClassPriorMean() {
-  mu_prior_mean = hierarchy_node * hierarchy_A.t();
-  mu_prior_mean.each_col() += xi;
-  for(arma::uword k = 0; k < K; k++) {
-    kappa_k(k) = hierarchy_has_parent(k) ? hierarchy_kappa : kappa;
-  }
-}
-
-void mvnSampler::sampleClassHierarchyPrior() {
-  if(sample_hierarchy_kappa) {
-    hierarchy_kappa = arma::randg<double>(arma::distr_param(hierarchy_kappa_shape, 1.0 / hierarchy_kappa_rate));
-  }
-  if(sample_hierarchy_node_scale) {
-    hierarchy_node_scale = std::abs(arma::randn<double>()) * hierarchy_node_scale_prior_sd;
-  }
-  arma::vec node_sd = hierarchy_node_scale * arma::sqrt(hierarchy_feature_var);
-  for(arma::uword j = 0; j < hierarchy_A.n_cols; j++) {
-    hierarchy_node.col(j) = node_sd % arma::randn<arma::vec>(P);
-  }
-  updateClassPriorMean();
-}
-
-void mvnSampler::updateClassHierarchy() {
-  arma::uword J = hierarchy_A.n_cols, PJ = P * J;
-
-  // nu | mu, cov, kappa_k, omega. With vec(nu) stacking the node effects
-  // (feature fastest), class k contributes kappa_k (a_k a_k') (x) cov_k^-1
-  // to the precision and kappa_k a_k (x) cov_k^-1 (mu_k - xi) to the linear
-  // term; classes without an ancestor have a_k = 0 and contribute nothing.
-  arma::mat Q = arma::zeros<arma::mat>(PJ, PJ);
-  arma::vec lin = arma::zeros<arma::vec>(PJ);
-  for(arma::uword k = 0; k < K; k++) {
-    if(!hierarchy_has_parent(k)) {
-      continue;
-    }
-    arma::rowvec a_k = hierarchy_A.row(k);
-    arma::mat prec_k = kappa_k(k) * cov_inv.slice(k);
-    Q += arma::kron(a_k.t() * a_k, prec_k);
-    lin += arma::kron(a_k.t(), prec_k * (mu.col(k) - xi));
-  }
-  arma::vec prior_prec = arma::repmat(
-    1.0 / (std::pow(hierarchy_node_scale, 2.0) * hierarchy_feature_var), J, 1
-  );
-  Q.diag() += prior_prec;
-  arma::mat U;
-  if(!arma::chol(U, arma::symmatu(Q))) {
-    Rcpp::stop("class hierarchy: the posterior precision of the node effects is not positive definite.");
-  }
-  arma::vec post_mean = arma::solve(arma::trimatu(U), arma::solve(arma::trimatl(U.t()), lin));
-  arma::vec draw = post_mean + arma::solve(arma::trimatu(U), arma::randn<arma::vec>(PJ));
-  hierarchy_node = arma::reshape(draw, P, J);
-  updateClassPriorMean();
-
-  // kappa_h | mu, nu, cov: Gamma, from the classes under a node.
-  if(sample_hierarchy_kappa) {
-    double n_h = 0.0, quad = 0.0;
-    for(arma::uword k = 0; k < K; k++) {
-      if(!hierarchy_has_parent(k)) {
-        continue;
-      }
-      arma::vec d = mu.col(k) - mu_prior_mean.col(k);
-      quad += arma::as_scalar(d.t() * cov_inv.slice(k) * d);
-      n_h += 1.0;
-    }
-    hierarchy_kappa = arma::randg<double>(arma::distr_param(
-      hierarchy_kappa_shape + 0.5 * n_h * P,
-      1.0 / (hierarchy_kappa_rate + 0.5 * quad)
-    ));
-    updateClassPriorMean();
-  }
-
-  // omega | nu, on log(omega), under the half-normal prior.
-  if(sample_hierarchy_node_scale) {
-    double n = (double) PJ;
-    double ss = 0.0;
-    for(arma::uword j = 0; j < J; j++) {
-      ss += arma::accu(arma::square(hierarchy_node.col(j)) / hierarchy_feature_var);
-    }
-    double s2 = std::pow(hierarchy_node_scale_prior_sd, 2.0);
-    auto log_f = [&](double u) {
-      double t2 = std::exp(2.0 * u);
-      return -n * u - ss / (2.0 * t2) - t2 / (2.0 * s2) + u;
-    };
-    hierarchy_node_scale = std::exp(sliceSample(std::log(hierarchy_node_scale), log_f, 1.0));
   }
 }

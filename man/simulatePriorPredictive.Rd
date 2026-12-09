@@ -32,13 +32,6 @@ simulatePriorPredictive(
   batch_info = NULL,
   batch_info_scale = 0.5,
   sample_batch_info_scale = TRUE,
-  class_hierarchy = NULL,
-  hierarchy_kappa = NULL,
-  hierarchy_kappa_shape = 1,
-  hierarchy_kappa_rate = 1,
-  hierarchy_node_scale = 1,
-  sample_hierarchy_node_scale = TRUE,
-  hierarchy_share_scales = FALSE,
   shift_sd_prior_scale = NULL
 )
 }
@@ -125,10 +118,6 @@ draw.}
 
 \item{batch_info, batch_info_scale, sample_batch_info_scale}{Batch-level
 covariates for the batch-shift prior, as in \code{\link{runBatchMix}}.}
-
-\item{class_hierarchy, hierarchy_kappa, hierarchy_kappa_shape, hierarchy_kappa_rate, hierarchy_node_scale, sample_hierarchy_node_scale, hierarchy_share_scales}{Class hierarchy for the class-mean (and, optionally, marginal standard
-deviation) prior, as in \code{\link{runBatchMix}}; here
-\code{class_hierarchy} has one row per simulated component.}
 
 \item{shift_sd_prior_scale}{Half-normal prior scale for the batch-shift
 standard deviation, as in \code{\link{runBatchMix}}.}

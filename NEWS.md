@@ -39,10 +39,10 @@ explained most of the batch effect. There were two causes, and both predate the 
 * The Geweke drivers take the new options. `geweke_sep.cpp` had gone stale (it used the removed `mu_0` and
   did not build); it builds again.
 
-## Batch covariates and class hierarchies (20261209)
+## Batch covariates (20261209)
 
-Both are optional and independent of each other; with neither, fits are unchanged (the golden fixtures still
-match exactly, and no random numbers are drawn for the new parameters).
+Optional; without them, fits are unchanged (the golden fixtures still match exactly, and no random numbers are
+drawn for the new parameters).
 
 * **`batch_info`:** a data.frame of batch-level covariates (operator, instrument, reagent lot, buffer age, ...)
   sets the prior centre of each batch's shift through a regression,
@@ -51,13 +51,13 @@ match exactly, and no random numbers are drawn for the new parameters).
   `tau_g` (half-normal prior, `batch_info_scale`), shared across features, so `batch_info_scale` in the output
   summarises which covariates drive the batch effects. `predictNewBatch(new_batch_info = )` centres a new
   batch's shift on its covariates; an unseen factor level has its effect drawn from the fitted prior.
-* **`class_hierarchy`:** a 0/1 class-by-node matrix of known lineages (nested lineages allowed). Classes under a
-  node have prior mean `xi + sum_j A_kj nu_j` and a shared, estimated precision multiplier `kappa_h`; classes
-  with no ancestor keep the original prior. Every class under a node must have labelled items. For `MVN_LKJ`
-  and `MVN_MIXED`, `hierarchy_share_scales = TRUE` also shares the log marginal standard deviations within a
-  lineage; correlations are not shared.
-* `generateStructuredBatchData()` simulates data with covariate-driven batch shifts and lineage-structured
-  class means, returning the true parameters, for testing and simulation studies.
+* `generateStructuredBatchData()` simulates data with covariate-driven batch shifts, returning the true
+  parameters, for testing and simulation studies.
+* A class-hierarchy prior on the class means (`class_hierarchy`, with `hierarchy_share_scales` for shared
+  log marginal standard deviations) was added in the same round and then removed. In the audit's simulation the
+  true tree changed RMSE by -0.011 (SE 0.038) and a wrong tree by +0.315 (SE 0.084), relative to no hierarchy.
+  That test had little headroom, so it is weak evidence against the idea, but there was no evidence for it;
+  see `structured_priors_audit_20261209_2002.md`.
 * `simulatePriorPredictive()`, `continueChain()`, `processMCMCChain()` and `predictNewBatch()` handle the new
   parameters. Prior-only sweeps of the new updates (MVN and LKJ) recover the prior marginals.
 * The BIC trace does not count the new hyperparameters.

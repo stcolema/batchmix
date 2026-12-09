@@ -1,9 +1,8 @@
 #!/usr/bin/Rscript
-#' @title Generate batch data with structured batch effects and related classes
+#' @title Generate batch data with covariate-structured batch effects
 #' @description Simulates data from the generative model behind the
-#' \code{batch_info} and \code{class_hierarchy} options of
-#' \code{\link{runBatchMix}}, for checking that they recover what they claim
-#' to and for comparing fits with and without them.
+#' \code{batch_info} option of \code{\link{runBatchMix}}, for checking that
+#' it recovers what it claims to and for comparing fits with and without it.
 #'
 #' Batch shifts are a regression on batch-level covariates plus a residual,
 #' \deqn{m_{p,b} = \sum_j Z_{bj} \alpha_{pj} + e_{p,b},\quad
@@ -11,10 +10,8 @@
 #' with \eqn{Z} coded exactly as the sampler codes \code{batch_info} (centred
 #' level indicators for factors, centred and standardised numeric
 #' covariates), so the returned \code{batch_info_coef} is directly comparable
-#' with the fitted one. Class means follow the hierarchy,
-#' \deqn{\mu_k = \sum_j A_{kj} \nu_j + \delta_k,\quad \nu_j \sim N(0, s_\nu^2 I),}
-#' with \eqn{\delta_k \sim N(0, s_c^2 I)} for a class under at least one node
-#' and \eqn{N(0, s_0^2 I)} for a class directly under the root. Items are
+#' with the fitted one. Class means are drawn as
+#' \eqn{\mu_k \sim N(0, s_\mu^2 I)}. Items are
 #' drawn as \eqn{x \sim N(\mu_k + m_b, \mathrm{diag}(\sigma_{kp}^2 S_{pb}))}.
 #' @param n_per_batch Number of items in each batch: one number, or one per
 #' batch.
@@ -29,12 +26,9 @@
 #' shifts.
 #' @param batch_scale The batch scales \eqn{S_{pb}} (each at least 1): one
 #' number, or a \eqn{P \times B} matrix.
-#' @param K Number of classes; taken from \code{class_hierarchy} if given.
-#' @param class_hierarchy Optional \eqn{K \times J} 0/1 matrix, entry
-#' \eqn{(k, j)} 1 if class \eqn{k} descends from internal node \eqn{j}
-#' (ancestors included, so nested nodes are allowed).
-#' @param node_sd,class_sd,root_class_sd The standard deviations
-#' \eqn{s_\nu}, \eqn{s_c} and \eqn{s_0} above.
+#' @param K Number of classes.
+#' @param class_mean_sd The standard deviation \eqn{s_\mu} of the class
+#' means.
 #' @param within_sd The within-class standard deviations \eqn{\sigma_{kp}}:
 #' one number, or a \eqn{P \times K} matrix.
 #' @param class_weights Class proportions: a \eqn{K}-vector shared by every
@@ -43,22 +37,20 @@
 #' @param frac_known Proportion of items whose label is observed.
 #' @return A list: \code{data} (\eqn{N \times P}), \code{corrected_data}
 #' (the same items without batch effects), \code{batch_vec}, \code{labels},
-#' \code{fixed}, \code{class_means} (\eqn{P \times K}), \code{node_effects}
-#' (\eqn{P \times J}), \code{batch_shift} and \code{batch_scale}
+#' \code{fixed}, \code{class_means} (\eqn{P \times K}),
+#' \code{batch_shift} and \code{batch_scale}
 #' (\eqn{P \times B}), \code{shift_centre} (\eqn{P \times B}, the covariate
 #' part of the shifts), \code{batch_info_coef} (\eqn{P \times} design
-#' columns), \code{batch_info_design}, and the inputs \code{batch_info} and
-#' \code{class_hierarchy}.
+#' columns), \code{batch_info_design} and the input \code{batch_info}.
 #' @examples
 #' batch_info <- data.frame(
 #'   operator = c("a", "a", "b", "b", "c", "c"),
 #'   buffer_age = c(1, 3, 2, 8, 5, 6)
 #' )
-#' A <- cbind(lymphoid = c(1, 1, 0))
 #' sim <- generateStructuredBatchData(
 #'   n_per_batch = 50, P = 3, batch_info = batch_info,
 #'   batch_info_effect_sd = c(operator = 1, buffer_age = 0.5),
-#'   class_hierarchy = A
+#'   K = 3
 #' )
 #' dim(sim$data)
 #' @export
@@ -68,25 +60,11 @@ generateStructuredBatchData <- function(n_per_batch,
                                         batch_info_effect_sd = 1,
                                         batch_shift_sd = 0.25,
                                         batch_scale = 1,
-                                        K = NULL,
-                                        class_hierarchy = NULL,
-                                        node_sd = 3,
-                                        class_sd = 1,
-                                        root_class_sd = 3,
+                                        K,
+                                        class_mean_sd = 3,
                                         within_sd = 1,
                                         class_weights = NULL,
                                         frac_known = 0.2) {
-  if (!is.null(class_hierarchy)) {
-    class_hierarchy <- as.matrix(class_hierarchy)
-    if (!all(class_hierarchy %in% c(0, 1))) {
-      stop("class_hierarchy must be a 0/1 matrix.")
-    }
-    K <- nrow(class_hierarchy)
-  }
-  if (is.null(K)) {
-    stop("Give K or class_hierarchy.")
-  }
-
   B <- if (!is.null(batch_info)) nrow(batch_info) else length(n_per_batch)
   if (B < 1) {
     stop("There must be at least one batch.")
@@ -124,19 +102,7 @@ generateStructuredBatchData <- function(n_per_batch,
     stop("batch_scale must be one number or a P x B matrix, every entry at least 1.")
   }
 
-  # Class means: node effects plus class deviations.
-  node_effects <- NULL
-  has_parent <- rep(FALSE, K)
-  class_means <- matrix(0, P, K)
-  if (!is.null(class_hierarchy)) {
-    J <- ncol(class_hierarchy)
-    node_effects <- matrix(stats::rnorm(P * J, 0, node_sd), P, J)
-    colnames(node_effects) <- colnames(class_hierarchy)
-    class_means <- node_effects %*% t(class_hierarchy)
-    has_parent <- rowSums(class_hierarchy) > 0
-  }
-  dev_sd <- ifelse(has_parent, class_sd, root_class_sd)
-  class_means <- class_means + matrix(stats::rnorm(P * K, 0, rep(dev_sd, each = P)), P, K)
+  class_means <- matrix(stats::rnorm(P * K, 0, class_mean_sd), P, K)
 
   within_sd <- if (length(within_sd) == 1) matrix(within_sd, P, K) else as.matrix(within_sd)
 
@@ -166,13 +132,11 @@ generateStructuredBatchData <- function(n_per_batch,
     labels = labels,
     fixed = fixed,
     class_means = class_means,
-    node_effects = node_effects,
     batch_shift = batch_shift,
     batch_scale = batch_scale,
     shift_centre = shift_centre,
     batch_info_coef = coef,
     batch_info_design = Z,
-    batch_info = batch_info,
-    class_hierarchy = class_hierarchy
+    batch_info = batch_info
   )
 }

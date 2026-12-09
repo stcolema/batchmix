@@ -2,7 +2,7 @@
 % Please edit documentation in R/generateStructuredBatchData.R
 \name{generateStructuredBatchData}
 \alias{generateStructuredBatchData}
-\title{Generate batch data with structured batch effects and related classes}
+\title{Generate batch data with covariate-structured batch effects}
 \usage{
 generateStructuredBatchData(
   n_per_batch,
@@ -11,11 +11,8 @@ generateStructuredBatchData(
   batch_info_effect_sd = 1,
   batch_shift_sd = 0.25,
   batch_scale = 1,
-  K = NULL,
-  class_hierarchy = NULL,
-  node_sd = 3,
-  class_sd = 1,
-  root_class_sd = 3,
+  K,
+  class_mean_sd = 3,
   within_sd = 1,
   class_weights = NULL,
   frac_known = 0.2
@@ -41,14 +38,10 @@ shifts.}
 \item{batch_scale}{The batch scales \eqn{S_{pb}} (each at least 1): one
 number, or a \eqn{P \times B} matrix.}
 
-\item{K}{Number of classes; taken from \code{class_hierarchy} if given.}
+\item{K}{Number of classes.}
 
-\item{class_hierarchy}{Optional \eqn{K \times J} 0/1 matrix, entry
-\eqn{(k, j)} 1 if class \eqn{k} descends from internal node \eqn{j}
-(ancestors included, so nested nodes are allowed).}
-
-\item{node_sd, class_sd, root_class_sd}{The standard deviations
-\eqn{s_\nu}, \eqn{s_c} and \eqn{s_0} above.}
+\item{class_mean_sd}{The standard deviation \eqn{s_\mu} of the class
+means.}
 
 \item{within_sd}{The within-class standard deviations \eqn{\sigma_{kp}}:
 one number, or a \eqn{P \times K} matrix.}
@@ -62,18 +55,16 @@ class to be rare or absent in some batches.}
 \value{
 A list: \code{data} (\eqn{N \times P}), \code{corrected_data}
 (the same items without batch effects), \code{batch_vec}, \code{labels},
-\code{fixed}, \code{class_means} (\eqn{P \times K}), \code{node_effects}
-(\eqn{P \times J}), \code{batch_shift} and \code{batch_scale}
+\code{fixed}, \code{class_means} (\eqn{P \times K}),
+\code{batch_shift} and \code{batch_scale}
 (\eqn{P \times B}), \code{shift_centre} (\eqn{P \times B}, the covariate
 part of the shifts), \code{batch_info_coef} (\eqn{P \times} design
-columns), \code{batch_info_design}, and the inputs \code{batch_info} and
-\code{class_hierarchy}.
+columns), \code{batch_info_design} and the input \code{batch_info}.
 }
 \description{
 Simulates data from the generative model behind the
-\code{batch_info} and \code{class_hierarchy} options of
-\code{\link{runBatchMix}}, for checking that they recover what they claim
-to and for comparing fits with and without them.
+\code{batch_info} option of \code{\link{runBatchMix}}, for checking that
+it recovers what it claims to and for comparing fits with and without it.
 
 Batch shifts are a regression on batch-level covariates plus a residual,
 \deqn{m_{p,b} = \sum_j Z_{bj} \alpha_{pj} + e_{p,b},\quad
@@ -81,10 +72,8 @@ Batch shifts are a regression on batch-level covariates plus a residual,
 with \eqn{Z} coded exactly as the sampler codes \code{batch_info} (centred
 level indicators for factors, centred and standardised numeric
 covariates), so the returned \code{batch_info_coef} is directly comparable
-with the fitted one. Class means follow the hierarchy,
-\deqn{\mu_k = \sum_j A_{kj} \nu_j + \delta_k,\quad \nu_j \sim N(0, s_\nu^2 I),}
-with \eqn{\delta_k \sim N(0, s_c^2 I)} for a class under at least one node
-and \eqn{N(0, s_0^2 I)} for a class directly under the root. Items are
+with the fitted one. Class means are drawn as
+\eqn{\mu_k \sim N(0, s_\mu^2 I)}. Items are
 drawn as \eqn{x \sim N(\mu_k + m_b, \mathrm{diag}(\sigma_{kp}^2 S_{pb}))}.
 }
 \examples{
@@ -92,11 +81,10 @@ batch_info <- data.frame(
   operator = c("a", "a", "b", "b", "c", "c"),
   buffer_age = c(1, 3, 2, 8, 5, 6)
 )
-A <- cbind(lymphoid = c(1, 1, 0))
 sim <- generateStructuredBatchData(
   n_per_batch = 50, P = 3, batch_info = batch_info,
   batch_info_effect_sd = c(operator = 1, buffer_age = 0.5),
-  class_hierarchy = A
+  K = 3
 )
 dim(sim$data)
 }

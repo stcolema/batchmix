@@ -461,8 +461,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // priorOnlyStructuredChain
-Rcpp::List priorOnlyStructuredChain(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uword n_iter, arma::uword thin, bool lkj, arma::mat Z, arma::uvec group, double batch_info_scale, arma::mat A, bool share_scales, double m_scale, double shift_sd_prior_scale, bool translate);
-RcppExport SEXP _batchmix_priorOnlyStructuredChain(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP lkjSEXP, SEXP ZSEXP, SEXP groupSEXP, SEXP batch_info_scaleSEXP, SEXP ASEXP, SEXP share_scalesSEXP, SEXP m_scaleSEXP, SEXP shift_sd_prior_scaleSEXP, SEXP translateSEXP) {
+Rcpp::List priorOnlyStructuredChain(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uword n_iter, arma::uword thin, bool lkj, arma::mat Z, arma::uvec group, double batch_info_scale, double m_scale, double shift_sd_prior_scale, bool translate);
+RcppExport SEXP _batchmix_priorOnlyStructuredChain(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP lkjSEXP, SEXP ZSEXP, SEXP groupSEXP, SEXP batch_info_scaleSEXP, SEXP m_scaleSEXP, SEXP shift_sd_prior_scaleSEXP, SEXP translateSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -477,12 +477,10 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< arma::mat >::type Z(ZSEXP);
     Rcpp::traits::input_parameter< arma::uvec >::type group(groupSEXP);
     Rcpp::traits::input_parameter< double >::type batch_info_scale(batch_info_scaleSEXP);
-    Rcpp::traits::input_parameter< arma::mat >::type A(ASEXP);
-    Rcpp::traits::input_parameter< bool >::type share_scales(share_scalesSEXP);
     Rcpp::traits::input_parameter< double >::type m_scale(m_scaleSEXP);
     Rcpp::traits::input_parameter< double >::type shift_sd_prior_scale(shift_sd_prior_scaleSEXP);
     Rcpp::traits::input_parameter< bool >::type translate(translateSEXP);
-    rcpp_result_gen = Rcpp::wrap(priorOnlyStructuredChain(X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, A, share_scales, m_scale, shift_sd_prior_scale, translate));
+    rcpp_result_gen = Rcpp::wrap(priorOnlyStructuredChain(X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, m_scale, shift_sd_prior_scale, translate));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -672,7 +670,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_batchmix_priorOnlyChain", (DL_FUNC) &_batchmix_priorOnlyChain, 20},
     {"_batchmix_priorOnlyInteractionChain", (DL_FUNC) &_batchmix_priorOnlyInteractionChain, 8},
     {"_batchmix_gpWeightChainData", (DL_FUNC) &_batchmix_gpWeightChainData, 17},
-    {"_batchmix_priorOnlyStructuredChain", (DL_FUNC) &_batchmix_priorOnlyStructuredChain, 16},
+    {"_batchmix_priorOnlyStructuredChain", (DL_FUNC) &_batchmix_priorOnlyStructuredChain, 14},
     {"_batchmix_sampleSemisupervisedMVN", (DL_FUNC) &_batchmix_sampleSemisupervisedMVN, 26},
     {"_batchmix_sampleSemisupervisedMVNMixed", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNMixed, 30},
     {"_batchmix_sampleSemisupervisedMVNSeparationStrategy", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNSeparationStrategy, 28},

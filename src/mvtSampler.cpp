@@ -89,9 +89,6 @@ void mvtSampler::sampleFromPriors() {
     sampleMScalePrior();
   }
   sampleCovPrior();
-  if(use_class_hierarchy) {
-    sampleClassHierarchyPrior();
-  }
   sampleMuPrior();
   sampleDFPrior();
   sampleSPrior();
@@ -301,8 +298,7 @@ double mvtSampler::muLogKernel(arma::uword k, arma::vec mu_k, arma::mat mean_sum
     mean_sum,
     cov_comb_inv.slices(k * B + B_inds)
   );
-  arma::vec centre = classPriorMean(k);
-  score += -0.5 * arma::as_scalar(classKappa(k) * ((mu_k - centre).t() *  cov_inv.slice(k) * (mu_k - centre)));
+  score += -0.5 * arma::as_scalar(kappa * ((mu_k - xi).t() *  cov_inv.slice(k) * (mu_k - xi)));
   return score;
 };
 
@@ -326,9 +322,8 @@ double mvtSampler::covLogKernel(arma::uword k,
     cov_comb_inv
   );
   
-  arma::vec centre = classPriorMean(k);
   score += -0.5 *( arma::as_scalar((nu + P + 2) * cov_log_det 
-      + classKappa(k) * ((mu.col(k) - centre).t() * cov_inv * (mu.col(k) - centre)) 
+      + kappa * ((mu.col(k) - xi).t() * cov_inv * (mu.col(k) - xi)) 
       + arma::trace(scale * cov_inv)
     )
   );
@@ -488,9 +483,6 @@ void mvtSampler::metropolisStep() {
     // Metropolis step for cluster parameters
     clusterCovarianceMetropolis();
     clusterMeanMetropolis();
-    if(use_class_hierarchy) {
-      updateClassHierarchy();
-    }
     clusterDFMetropolis();
 
     if(use_batch_info) {

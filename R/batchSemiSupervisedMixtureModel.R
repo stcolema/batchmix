@@ -143,13 +143,6 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             batch_info = NULL,
                                             batch_info_scale = 0.5,
                                             sample_batch_info_scale = TRUE,
-                                            class_hierarchy = NULL,
-                                            hierarchy_kappa = NULL,
-                                            hierarchy_kappa_shape = 1.0,
-                                            hierarchy_kappa_rate = 1.0,
-                                            hierarchy_node_scale = 1.0,
-                                            sample_hierarchy_node_scale = TRUE,
-                                            hierarchy_share_scales = FALSE,
                                             shift_sd_prior_scale = NULL,
                                             # -- MVN_MIXED-only --
                                             column_type = NULL,
@@ -234,10 +227,6 @@ batchSemiSupervisedMixtureModel <- function(X,
     warning("Iterations to run less than thinning factor. No samples recorded.")
   }
 
-  # Class order for class_hierarchy: the sorted initial labels, as the
-  # re-indexing below assigns them.
-  label_levels <- levels(factor(initial_labels))
-
   if (is.null(warm_start)) {
     # Check that the initial labels starts at 0, if not remedy this.
     if (!any(initial_labels == 0)) {
@@ -283,30 +272,6 @@ batchSemiSupervisedMixtureModel <- function(X,
 
   # The number of batches present
   B <- length(unique(batch_vec))
-
-  class_hierarchy_used <- .prepareClassHierarchy(
-    class_hierarchy, K_max, label_levels, initial_labels, fixed
-  )
-  if (!is.null(class_hierarchy_used)) {
-    positive <- function(x) is.numeric(x) && length(x) == 1L && is.finite(x) && x > 0
-    if (!is.null(hierarchy_kappa) && !positive(hierarchy_kappa)) {
-      stop("hierarchy_kappa must be NULL (estimated) or a single positive number.")
-    }
-    if (!positive(hierarchy_kappa_shape) || !positive(hierarchy_kappa_rate) ||
-      !positive(hierarchy_node_scale)) {
-      stop("hierarchy_kappa_shape, hierarchy_kappa_rate and hierarchy_node_scale must be single positive numbers.")
-    }
-  }
-  hierarchy_share_scales <- isTRUE(hierarchy_share_scales)
-  if (hierarchy_share_scales && is.null(class_hierarchy_used)) {
-    stop("hierarchy_share_scales = TRUE needs a class_hierarchy.")
-  }
-  if (hierarchy_share_scales && !type %in% c("MVN_LKJ", "MVN_MIXED")) {
-    stop(
-      "hierarchy_share_scales = TRUE is available for type = 'MVN_LKJ' and 'MVN_MIXED', ",
-      "whose covariance has separate marginal standard deviations to share."
-    )
-  }
 
   # The concentration parameter for the prior Dirichlet distribution of the
   # component weights.
@@ -534,16 +499,6 @@ batchSemiSupervisedMixtureModel <- function(X,
   }
   if (!is.null(shift_sd_prior_scale)) extra_args$shift_sd_prior_scale <- shift_sd_prior_scale
   if (translate_locations) extra_args$translate_locations <- TRUE
-  if (!is.null(class_hierarchy_used)) {
-    extra_args$class_hierarchy <- unname(class_hierarchy_used)
-    extra_args$sample_hierarchy_kappa <- is.null(hierarchy_kappa)
-    extra_args$hierarchy_kappa <- hierarchy_kappa %||% (hierarchy_kappa_shape / hierarchy_kappa_rate)
-    extra_args$hierarchy_kappa_shape <- hierarchy_kappa_shape
-    extra_args$hierarchy_kappa_rate <- hierarchy_kappa_rate
-    extra_args$sample_hierarchy_node_scale <- isTRUE(sample_hierarchy_node_scale)
-    extra_args$hierarchy_node_scale <- hierarchy_node_scale
-    extra_args$hierarchy_share_scales <- hierarchy_share_scales
-  }
 
   # Pull samples from the mixture model
   if (type == "MVN") {
@@ -773,30 +728,6 @@ batchSemiSupervisedMixtureModel <- function(X,
       colnames(X), colnames(batch_info_prep$Z), NULL
     )
     rownames(mcmc_output$batch_info_scale) <- batch_info_prep$covariates
-  }
-
-  # Class hierarchy: the membership matrix used and its settings, and
-  # readable names on the sampled node effects.
-  if (!is.null(class_hierarchy_used)) {
-    mcmc_output$class_hierarchy <- class_hierarchy_used
-    mcmc_output$hierarchy_kappa <- as.numeric(mcmc_output$hierarchy_kappa)
-    mcmc_output$hierarchy_node_scale <- as.numeric(mcmc_output$hierarchy_node_scale)
-    mcmc_output$sample_hierarchy_kappa <- is.null(hierarchy_kappa)
-    mcmc_output$hierarchy_kappa_shape <- hierarchy_kappa_shape
-    mcmc_output$hierarchy_kappa_rate <- hierarchy_kappa_rate
-    mcmc_output$hierarchy_node_scale_prior <- hierarchy_node_scale
-    mcmc_output$sample_hierarchy_node_scale <- isTRUE(sample_hierarchy_node_scale)
-    dimnames(mcmc_output$hierarchy_node) <- list(
-      colnames(X), colnames(class_hierarchy_used), NULL
-    )
-    mcmc_output$hierarchy_share_scales <- hierarchy_share_scales
-    if (hierarchy_share_scales) {
-      mcmc_output$hierarchy_scale_sd <- as.numeric(mcmc_output$hierarchy_scale_sd)
-      mcmc_output$hierarchy_scale_node_sd <- as.numeric(mcmc_output$hierarchy_scale_node_sd)
-      dimnames(mcmc_output$hierarchy_scale_node) <- list(
-        colnames(X), colnames(class_hierarchy_used), NULL
-      )
-    }
   }
 
   # Which labels were known: relabelChain() holds their components in place.

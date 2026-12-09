@@ -31,8 +31,9 @@ Rscript run_geweke_w.R <type: 1 pp, 2 gp> <kernel: 0, 1, 2> <sample_hyper> <n_sc
 
 The optional arguments: `shift_hn` is the scale of the half-normal prior on the shift SD (0, the default,
 keeps the inverse-gamma prior on `lambda_2`); `translate` turns on the translation move; `structured` adds a
-one-column batch covariate (coded -1, 1) and a one-node class hierarchy over both classes, with their scales
-sampled.
+one-column batch covariate (coded -1, 1), with its scale sampled. (Until 2026-12-09 it also added a
+one-node class hierarchy; the hierarchy has since been removed from the package, so the results below that
+mention it describe the earlier harness.)
 
 For each summary the output gives the Monte Carlo and successive-conditional means with a
 z-score (batch-means standard error for the successive-conditional chain), and z-scores of
