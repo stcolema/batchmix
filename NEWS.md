@@ -12,7 +12,9 @@ Predictions for a new batch were too wide and their point estimates poorly locat
   87(2)); with it the same effective sample sizes were 300 to 580. It leaves the posterior unchanged and has
   nothing to tune, but it changes fixed-seed output: `translate_locations = FALSE` reproduces earlier fits
   exactly (the golden fixtures check this). Fits made before this change continue (`continueChain()`) without
-  the move.
+  the move. Expect more spread across draws in the class means, the batch shifts and `batch_corrected_data`
+  taken one at a time: each moves with the translation, and earlier fits under-explored it. `mu_k + m_b` and
+  the allocations are unaffected.
 * **A prior floor on the shift scale.** The default `lambda_2 ~ InvGamma(3, 1)` gives `P(lambda < 0.2)` of
   about 5e-9. It is also scaled by `delta^2`, the marginal variance of `X`, which includes the separation
   between classes. So it rules out batch effects that are small relative to the data's spread.

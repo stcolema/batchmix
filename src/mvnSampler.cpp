@@ -1056,8 +1056,10 @@ void mvnSampler::metropolisStep() {
   // shift-prior hyperparameter lambda_2/m_scale, and the interaction
   // term's own hyperparameter/other-batch values are all fixed inputs the
   // composition draw conditions on, not things one new batch's data
-  // should update. batchScaleMetropolis()/batchShiftMetorpolis() stay
-  // unconditional - they restrict themselves to predict_batch internally.
+  // should update. The batch-scale and batch-shift updates stay
+  // unconditional - they restrict themselves to predict_batch internally
+  // (under the half-normal prior the new shift is drawn exactly, by
+  // sampleShiftExact()).
   if(!predict_mode) {
     // Metropolis step for cluster parameters; the covariance goes first
     // (see updateClusterCovariance() in mvnSampler.h)
@@ -1091,4 +1093,3 @@ void mvnSampler::metropolisStep() {
     sampleTauInteractionPosterior();
   }
 };
-

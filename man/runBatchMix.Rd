@@ -352,8 +352,8 @@ Must be positive.}
 
 \item{shift_sd_prior_scale}{\code{NULL} (the default) or a positive
 number. The batch shifts have prior \eqn{m_{p,b} \sim N(0, \delta^2
-\lambda^2)}, with \eqn{\delta^2} the mean marginal variance of \code{X}. By default
-\eqn{\lambda^2 \sim} InvGamma(3, 1). That prior has no mass near zero
+\lambda^2)}, with \eqn{\delta^2} the mean marginal variance of
+\code{X}. By default \eqn{\lambda^2 \sim} InvGamma(3, 1). That prior has no mass near zero
 (\eqn{P(\lambda < 0.2) \approx 5 \times 10^{-9}}), and \eqn{\delta^2}
 includes the separation between classes, so it rules out batch effects
 that are small relative to the spread of the data and, with few batches,
@@ -369,8 +369,8 @@ the data's (\eqn{\lambda > 1}) has prior probability about 0.05. Because
 same number means different things on differently scaled data. Needs
 \code{m_scale = NULL}; not available for \code{type = "MVT"}. With this
 prior, \eqn{\lambda} is drawn with the shifts integrated out and the
-shifts are then drawn exactly. This avoids the funnel between a small \eqn{\lambda} and the
-shifts that traps one-at-a-time updates.}
+shifts are then drawn exactly. This avoids the funnel between a small
+\eqn{\lambda} and the shifts that traps one-at-a-time updates.}
 
 \item{column_type}{Only used if \code{type} is 'MVN_MIXED': a P-vector, 0
 for a continuous column, 1 for a binary column observed via a probit

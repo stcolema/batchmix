@@ -74,13 +74,16 @@
 #' every class mean becomes \eqn{\mu_k - c} and every batch shift
 #' \eqn{m_b + c}. The likelihood depends only on \eqn{\mu_k + m_b}, so only
 #' the priors locate this common level, and the one-at-a-time updates of
-#' \eqn{\mu_k} and \eqn{m_b} explore it very slowly (on three simulated datasets, an
-#' effective sample size of 2 to 5 in 500 saved draws for a class mean and a
-#' shift, against about 500 with the move). Slow mixing here biases
-#' the shift-scale hyperparameter and predictions for new batches; it does
-#' not affect \eqn{\mu_k + m_b}. The move leaves the posterior unchanged
-#' (Liu and Sabatti, 2000) and has nothing to tune. Set \code{FALSE} to
-#' reproduce fits from earlier versions exactly.
+#' \eqn{\mu_k} and \eqn{m_b} explore it very slowly (on three simulated
+#' datasets, an effective sample size of 2 to 5 in 500 saved draws for a
+#' class mean and a shift, against about 500 with the move). Slow mixing
+#' here biases the shift-scale hyperparameter and predictions for new
+#' batches; it does not affect \eqn{\mu_k + m_b}. The move leaves the
+#' posterior unchanged (Liu and Sabatti, 2000) and has nothing to tune. The
+#' class means, the shifts and the batch-corrected data each move with
+#' \eqn{c}, so their spread across draws reflects how weakly the priors fix
+#' this level. Set \code{FALSE} to reproduce fits from earlier versions
+#' exactly.
 #' @param auto_tune Logical; if \code{TRUE} (the default), every proposal
 #' window above is adapted during the first \code{n_burn} iterations via
 #' Robbins-Monro diminishing adaptation, instead of staying fixed at the

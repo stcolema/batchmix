@@ -117,8 +117,6 @@ public:
 
   arma::uvec mu_count, cov_count, m_count, S_count;
   arma::vec xi, cov_log_det;
-
-
   arma::mat scale, mu, m, S, cov_comb_log_det, mean_sum, Y;
   arma::cube cov, cov_inv, cov_comb, cov_comb_inv;
   
@@ -182,8 +180,9 @@ public:
   // prior, where the fit never adapted a random-walk window for the shifts.
   void sampleShiftExact(arma::uword b);
 
-  // Translation move (translate_locations; on by default from R). The likelihood depends
-  // on mu_k and m_b only through mu_k + m_b, so (mu_k - c, m_b + c) leaves
+  // Translation move (translate_locations; on by default from R). The
+  // likelihood depends on mu_k and m_b only through mu_k + m_b, so
+  // (mu_k - c, m_b + c) leaves
   // it unchanged for any c in R^P and only the priors decide where the
   // common level sits. Updating mu and m one at a time moves along this
   // direction very slowly. This draws c from its exact (Gaussian)
