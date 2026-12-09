@@ -102,8 +102,6 @@
 #' @param n_datasets Number of independent prior predictive datasets to
 #' draw.
 #' @param K Deprecated; use \code{K_max}.
-#' @param batch_info,batch_info_scale,sample_batch_info_scale Batch-level
-#' covariates for the batch-shift prior, as in \code{\link{runBatchMix}}.
 #' @param shift_sd_prior_scale Half-normal prior scale for the batch-shift
 #' standard deviation, as in \code{\link{runBatchMix}}.
 #' @return A list of length \code{n_datasets}; each element is a list with
@@ -140,9 +138,6 @@ simulatePriorPredictive <- function(X,
                                     t_df_loc = 2.0,
                                     n_datasets = 1,
                                     K = NULL,
-                                    batch_info = NULL,
-                                    batch_info_scale = 0.5,
-                                    sample_batch_info_scale = TRUE,
                                     shift_sd_prior_scale = NULL) {
   K_max <- .batchmixRenamedArg(
     if (missing(K_max)) NULL else K_max, K, "K_max", "K", "simulatePriorPredictive",
@@ -170,8 +165,6 @@ simulatePriorPredictive <- function(X,
       stop("column_type must have one entry per column of X (length P).")
     }
   }
-
-  batch_info_prep <- .prepareBatchInfo(batch_info, batch_vec, length(unique(batch_vec)))
 
   if (!any(batch_vec == 0)) {
     batch_vec <- as.numeric(as.factor(batch_vec)) - 1
@@ -298,21 +291,10 @@ simulatePriorPredictive <- function(X,
       }
     }
 
-    # Batch-level covariates (mvnSampler.h): the shifts' prior centre is a
-    # regression on them.
-    m_centre <- matrix(0, P, B)
-    if (!is.null(batch_info_prep)) {
-      G <- length(batch_info_prep$covariates)
-      tau <- if (isTRUE(sample_batch_info_scale)) abs(stats::rnorm(G)) * batch_info_scale else rep(batch_info_scale, G)
-      sd_col <- sqrt(delta_2) * tau[batch_info_prep$group]
-      alpha_coef <- matrix(stats::rnorm(P * length(sd_col), 0, rep(sd_col, each = P)), P)
-      m_centre <- alpha_coef %*% t(batch_info_prep$Z)
-    }
-
     m <- matrix(0, P, B)
     S <- matrix(0, P, B)
     for (b in seq_len(B)) {
-      m[, b] <- m_centre[, b] + stats::rnorm(P, mean = 0, sd = 1) * shift_scale
+      m[, b] <- stats::rnorm(P, mean = 0, sd = 1) * shift_scale
       S[, b] <- S_loc + 1 / stats::rgamma(P, shape = rho_draw, rate = theta_draw)
       # Binary columns' batch scale is fixed at 1 too (sampleSPrior() in
       # src/mvnSamplerMixed.cpp) - the same identification device as sigma.

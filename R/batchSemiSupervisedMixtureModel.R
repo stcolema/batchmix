@@ -140,9 +140,6 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             pp_tau2_rate = 1.0,
                                             pp_mu_prior_sd = 10.0,
                                             kappa = 0.01,
-                                            batch_info = NULL,
-                                            batch_info_scale = 0.5,
-                                            sample_batch_info_scale = TRUE,
                                             shift_sd_prior_scale = NULL,
                                             # -- MVN_MIXED-only --
                                             column_type = NULL,
@@ -250,16 +247,6 @@ batchSemiSupervisedMixtureModel <- function(X,
       stop("warm-start labels must be integers between 0 and K_max - 1.")
     }
   }
-
-  # Batch-level covariates are matched to batches by their original labels,
-  # so they are coded before batch_vec is re-indexed below.
-  if (!is.null(batch_info)) {
-    if (!is.numeric(batch_info_scale) || length(batch_info_scale) != 1L ||
-      !is.finite(batch_info_scale) || batch_info_scale <= 0) {
-      stop("batch_info_scale must be a single positive number.")
-    }
-  }
-  batch_info_prep <- .prepareBatchInfo(batch_info, batch_vec, length(unique(batch_vec)))
 
   # Check that the batch labels starts at 0, if not remedy this.
   if (!any(batch_vec == 0)) {
@@ -491,12 +478,6 @@ batchSemiSupervisedMixtureModel <- function(X,
     s_scale_proposal_window = s_scale_proposal_window,
     warm_start = if (is.null(warm_start)) list() else warm_start$state %||% list()
   )
-  if (!is.null(batch_info_prep)) {
-    extra_args$batch_info_Z <- unname(batch_info_prep$Z)
-    extra_args$batch_info_group <- as.integer(batch_info_prep$group - 1L)
-    extra_args$sample_batch_info_scale <- isTRUE(sample_batch_info_scale)
-    extra_args$batch_info_scale <- batch_info_scale
-  }
   if (!is.null(shift_sd_prior_scale)) extra_args$shift_sd_prior_scale <- shift_sd_prior_scale
   if (translate_locations) extra_args$translate_locations <- TRUE
 
@@ -713,21 +694,6 @@ batchSemiSupervisedMixtureModel <- function(X,
   if (type == "MVN_MIXED") {
     mcmc_output$column_type <- as.integer(column_type)
     mcmc_output$censor_code <- censor_code
-  }
-
-  # Batch-level covariates: how they were coded (for prediction and for
-  # continuing the chain) and readable names on the sampled effects.
-  if (!is.null(batch_info_prep)) {
-    mcmc_output$batch_info <- batch_info_prep$data
-    mcmc_output$batch_info_spec <- batch_info_prep$spec
-    mcmc_output$batch_info_design <- batch_info_prep$Z
-    mcmc_output$batch_info_group <- batch_info_prep$group
-    mcmc_output$batch_info_prior_scale <- batch_info_scale
-    mcmc_output$sample_batch_info_scale <- isTRUE(sample_batch_info_scale)
-    dimnames(mcmc_output$batch_info_coef) <- list(
-      colnames(X), colnames(batch_info_prep$Z), NULL
-    )
-    rownames(mcmc_output$batch_info_scale) <- batch_info_prep$covariates
   }
 
   # Which labels were known: relabelChain() holds their components in place.

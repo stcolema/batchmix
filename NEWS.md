@@ -2,8 +2,7 @@
 
 ## Batch-shift scale and offset mixing (20261209)
 
-Predictions for a new batch were too wide. They were about 4.5 times wider than needed when the covariates
-explained most of the batch effect. There were two causes, and both predate the batch covariates.
+Predictions for a new batch were too wide and their point estimates poorly located. There were two causes.
 
 * **Slow mixing of a non-identified offset.** The likelihood depends on `mu_k + m_b` only, so a common
   translation of the class means against the batch shifts is located by the priors alone. The one-at-a-time
@@ -11,59 +10,46 @@ explained most of the batch effect. There were two causes, and both predate the 
   draws for a class mean and a shift, and 2 to 79 for `lambda_2`. `batchmixControl(translate_locations = TRUE)`,
   now the default, adds an exact Gibbs draw of that translation each sweep (Liu & Sabatti, 2000, Biometrika
   87(2)); with it the same effective sample sizes were 300 to 580. It leaves the posterior unchanged and has
-  nothing to tune, but it changes fixed-seed output: `translate_locations = FALSE` reproduces earlier fits.
-  Fits made before this change continue (`continueChain()`) without the move.
+  nothing to tune, but it changes fixed-seed output: `translate_locations = FALSE` reproduces earlier fits
+  exactly (the golden fixtures check this). Fits made before this change continue (`continueChain()`) without
+  the move.
 * **A prior floor on the shift scale.** The default `lambda_2 ~ InvGamma(3, 1)` gives `P(lambda < 0.2)` of
   about 5e-9. It is also scaled by `delta^2`, the marginal variance of `X`, which includes the separation
   between classes. So it rules out batch effects that are small relative to the data's spread.
-  `runBatchMix(shift_sd_prior_scale = s)` replaces it with `lambda ~ half-normal(0, s)` (MVN-based types only).
-  With this prior, `lambda` (and, with `batch_info`, the covariate effects and the centred update of their
-  scales) are drawn with the shifts integrated out; the shifts are then drawn exactly. Updating them one at a
-  time collapsed `lambda_2` towards zero (to 1e-155 in one fit, and to 4e-17 in another when the covariate
-  effects were updated given the shifts).
+  `runBatchMix(shift_sd_prior_scale = s)` (opt-in; MVN-based types only) replaces it with
+  `lambda ~ half-normal(0, s)`. With this prior `lambda` is drawn with the shifts integrated out and the shifts
+  are then drawn exactly; updating them one at a time collapsed `lambda_2` towards zero (to 1e-155 in one fit).
+  `predictNewBatch(X_new = )` draws the new batch's shift exactly too. An earlier version used a random-walk
+  window that the fit never adapted under this prior, and missed the shift by 3.6 to 26 units in two test
+  settings.
 * In a simulation (`inst/experiments/structured_priors_width_20261209_1243.R`), the model was fitted to seven
-  batches and the class locations in the eighth were predicted from its covariates alone, over 40 datasets per
-  setting.
-  * The translation move alone lowered the RMSE of those predictions in every setting, by 0.25 to 0.62.
-  * When covariates drove the shifts and `batch_info` was used, adding the half-normal prior (scale 0.5) cut the
-    RMSE from 0.54 to 0.28 and the 90% interval width from 4.7 to 1.3, with coverage 0.96. The posterior shift SD
-    was 0.22 against a true 0.20; under the default prior it was 1.50.
-  * Scales 0.25 and 1 gave nearly the same results.
-  * Without real covariate structure, the half-normal prior narrowed the intervals slightly, and coverage was
-    0.85 to 0.87 against nominal 0.90 (SE about 0.03).
-  * The design has seven training batches. With two or three, the scale of the prior will matter more.
-  * See `structured_priors_review_20261209_1256.md` for the full review, and
-    `structured_priors_audit_20261209_2002.md` for the independent audit that followed. The audit found that
-    `predictNewBatch(X_new = )` was wrong under the half-normal prior: the fit never adapted the shift's
-    random-walk window, so prediction used the initial one. The new batch's shift is now drawn exactly from its
-    Gaussian conditional instead.
-* `rTruncNormPositive()` no longer loses precision in the far tail: it returns the excess over the bound
-  rather than `mean + sd * z`, which could cancel to zero.
+  batches and the class locations in the eighth predicted, over 40 datasets per setting. Without batch
+  covariates in the model:
+  * The translation move lowered the RMSE of those predictions from 1.27 to 1.02 when batch shifts were
+    exchangeable, and from 1.72 to 1.41 when they followed unmodelled batch-level structure (paired SE about
+    0.1). Coverage of 90% intervals was 0.96 and 0.93.
+  * Adding the half-normal prior (scale 0.5) on top changed RMSE little and narrowed the intervals (width 4.3 to
+    3.7, and 5.2 to 4.9), with coverage 0.87 and 0.89 against nominal 0.90 (SE about 0.03). Scales 0.25 and 1
+    gave similar results. With seven training batches the scale matters little; with two or three it will
+    matter more. This is why the prior is opt-in.
+  * See `structured_priors_review_20261209_1256.md` for the full review and
+    `structured_priors_audit_20261209_2002.md` for the independent audit that followed.
 * The Geweke drivers take the new options. `geweke_sep.cpp` had gone stale (it used the removed `mu_0` and
   did not build); it builds again.
 
-## Batch covariates (20261209)
+## Batch covariates and class hierarchy: tried and moved out (20261209)
 
-Optional; without them, fits are unchanged (the golden fixtures still match exactly, and no random numbers are
-drawn for the new parameters).
-
-* **`batch_info`:** a data.frame of batch-level covariates (operator, instrument, reagent lot, buffer age, ...)
-  sets the prior centre of each batch's shift through a regression,
-  `m_pb = sum_j Z_bj alpha_pj + e_pb`, with a residual so shifts need not lie in the span of the covariates.
-  Factors enter as centred indicators and numeric columns centred and scaled; each covariate has its own scale
-  `tau_g` (half-normal prior, `batch_info_scale`), shared across features, so `batch_info_scale` in the output
-  summarises which covariates drive the batch effects. `predictNewBatch(new_batch_info = )` centres a new
-  batch's shift on its covariates; an unseen factor level has its effect drawn from the fitted prior.
-* `generateStructuredBatchData()` simulates data with covariate-driven batch shifts, returning the true
-  parameters, for testing and simulation studies.
-* A class-hierarchy prior on the class means (`class_hierarchy`, with `hierarchy_share_scales` for shared
-  log marginal standard deviations) was added in the same round and then removed. In the audit's simulation the
-  true tree changed RMSE by -0.011 (SE 0.038) and a wrong tree by +0.315 (SE 0.084), relative to no hierarchy.
-  That test had little headroom, so it is weak evidence against the idea, but there was no evidence for it;
-  see `structured_priors_audit_20261209_2002.md`.
-* `simulatePriorPredictive()`, `continueChain()`, `processMCMCChain()` and `predictNewBatch()` handle the new
-  parameters. Prior-only sweeps of the new updates (MVN and LKJ) recover the prior marginals.
-* The BIC trace does not count the new hyperparameters.
+* **Batch covariates (`batch_info`)** were added as a regression for the prior centre of each batch's shift,
+  then moved to the `claude/batch-covariates` branch as experimental. They helped when the covariates really
+  drove the shifts (in the simulation above, RMSE 0.28 against 1.41 without them in the same setting). But under
+  misspecification 90% coverage fell to 0.76 to 0.85, and a covariate confounded with class composition can
+  absorb within-class biology, which no code change can fix. The design is also rank-deficient by construction,
+  and independent covariate scales let the prior batch-effect variance grow with each covariate added.
+* **A class-hierarchy prior on the class means** (`class_hierarchy`, with `hierarchy_share_scales`) was added
+  and then removed. In the audit's simulation the true tree changed RMSE by -0.011 (SE 0.038) and a wrong tree
+  by +0.315 (SE 0.084), relative to no hierarchy. That test had little headroom, so it is weak evidence against
+  the idea, but there was no evidence for it.
+* See `structured_priors_audit_20261209_2002.md` for both.
 
 ## Numerics and memory review (20261208)
 

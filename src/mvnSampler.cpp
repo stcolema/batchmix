@@ -99,8 +99,6 @@ _fixed) {
   // Set the size of the objects to hold the batch specific parameters
   m.set_size(P, B);
   m.zeros();
-  m_prior_mean.set_size(P, B);
-  m_prior_mean.fill(batch_shift_prior_mean);
   
   // We are assuming a diagonal structure in the batch scale
   S.set_size(P, B);
@@ -197,7 +195,7 @@ void mvnSampler::sampleMPrior() {
   double batch_shift_prior_sd = std::sqrt(1.0 / batch_shift_prior_precision);
   for(uword b = 0; b < B; b++){
     for(uword p = 0; p < P; p++){
-      m(p, b) = randn<double>() * batch_shift_prior_sd + m_prior_mean(p, b);
+      m(p, b) = randn<double>() * batch_shift_prior_sd + batch_shift_prior_mean;
     }
   }
 };
@@ -209,9 +207,6 @@ void mvnSampler::sampleFromPriors() {
   sampleCovPrior();
   sampleMuPrior();
   sampleSPrior();
-  if(use_batch_info) {
-    sampleBatchInfoPrior();
-  }
   sampleMPrior();
   if(include_interaction) {
     sampleGammaPrior();
@@ -231,10 +226,10 @@ void mvnSampler::sampleMScalePosterior() {
   if(shift_sd_prior_scale > 0.0) {
     Rcpp::stop("The half-normal shift-scale prior is updated by sampleShiftsCollapsed().");
   }
-  // The shifts' deviations from their prior centre (all zero centres
-  // unless batch covariates are used).
-  double ss = accu(pow(m - m_prior_mean, 2.0));
-  lambda_2 = rInvGamma(a + 0.5 * P * B, ss / (2.0 * delta_2) + b);
+  double a_pos = 0.0, b_pos = 0.0;
+  a_pos = a + 0.5 * P * B;
+  b_pos = accu(pow(m, 2.0)) / (2.0 * delta_2) + b;
+  lambda_2 = rInvGamma(a_pos, b_pos);
   batch_shift_prior_precision = 1.0 / (delta_2 * lambda_2);
 }
 
@@ -276,6 +271,8 @@ void mvnSampler::sampleShiftsCollapsed() {
   // written so that no terms of order tau cancel when tau is large.
   arma::mat E(P, B), ht(P, B), m0t(P, B);
   arma::cube Q(P, P, B);
+  arma::vec m0(P);
+  m0.fill(batch_shift_prior_mean);
   for(arma::uword b = 0; b < B; b++) {
     arma::vec e;
     arma::mat q;
@@ -283,35 +280,8 @@ void mvnSampler::sampleShiftsCollapsed() {
     E.col(b) = arma::clamp(e, 0.0, arma::datum::inf);
     Q.slice(b) = q;
     ht.col(b) = q.t() * h.col(b);
-    m0t.col(b) = q.t() * m_prior_mean.col(b);
+    m0t.col(b) = q.t() * m0;
   }
-  // With batch covariates the regression on the shifts' prior mean is
-  // collapsed too: alpha and the centred tau_g step see the shifts only
-  // through their marginal, so a small shift variance cannot pin alpha to
-  // the current m (and so lambda to alpha, and so on: a funnel that drove
-  // lambda_2 below 1e-16 in a test fit). Integrating m_b out of
-  // N(m_b; m0_b, s^2 I) exp(-m_b' H_b m_b / 2 + h_b' m_b) leaves
-  // exp(-m0_b' W_b m0_b / 2 + v_b' m0_b) with, in the same eigenbasis,
-  // W_b = diag(tau e / (e + tau)) and v_b = diag(tau / (e + tau)) h.
-  if(use_batch_info) {
-    double tau = batch_shift_prior_precision;
-    arma::cube W(P, P, B);
-    arma::mat v(P, B);
-    for(arma::uword b = 0; b < B; b++) {
-      arma::vec a_b = E.col(b) + tau;
-      W.slice(b) = Q.slice(b) * arma::diagmat(tau * E.col(b) / a_b) * Q.slice(b).t();
-      v.col(b) = Q.slice(b) * (tau * ht.col(b) / a_b);
-    }
-    sampleBatchInfoCoefCollapsed(W, v);
-    if(sample_batch_info_scale) {
-      sampleBatchInfoScaleCentred();
-    }
-    updateBatchShiftPriorMean();
-    for(arma::uword b = 0; b < B; b++) {
-      m0t.col(b) = Q.slice(b).t() * m_prior_mean.col(b);
-    }
-  }
-
   double s2_prior = std::pow(shift_sd_prior_scale, 2.0);
   auto log_f = [&](double eta) {
     double lam2 = std::exp(2.0 * eta), tau = 1.0 / (delta_2 * lam2);
@@ -348,17 +318,6 @@ void mvnSampler::sampleShiftsCollapsed() {
       }
     }
   }
-
-  // The non-centred tau_g step conditions on the shifts, so it comes only
-  // after they are redrawn (van Dyk & Jiao, 2015, J. Comput. Graph.
-  // Statist. 24(2): no step that reads m may sit between the collapsed
-  // draws and the draw of m).
-  if(use_batch_info) {
-    if(sample_batch_info_scale) {
-      sampleBatchInfoScaleNonCentred();
-    }
-    updateBatchShiftPriorMean();
-  }
 }
 
 void mvnSampler::sampleShiftExact(arma::uword b) {
@@ -370,7 +329,7 @@ void mvnSampler::sampleShiftExact(arma::uword b) {
   arma::mat A = arma::symmatu(H.slice(b));
   A.diag() += tau;
   arma::mat L = arma::chol(A, "lower");
-  arma::vec g = h.col(b) + tau * m_prior_mean.col(b);
+  arma::vec g = h.col(b) + tau * batch_shift_prior_mean;
   arma::vec mean_b = arma::solve(arma::trimatu(L.t()), arma::solve(arma::trimatl(L), g));
   m.col(b) = mean_b + arma::solve(arma::trimatu(L.t()), arma::randn<arma::vec>(P));
   m_count(b)++;
@@ -387,7 +346,7 @@ void mvnSampler::translateLocations() {
   //   - sum_k kappa (mu_k - c - xi)' Sigma_k^-1 (mu_k - c - xi) / 2,
   // so c ~ N(Q^-1 h, Q^-1) with the Q and h below.
   arma::mat Q = (B * batch_shift_prior_precision) * arma::eye(P, P);
-  arma::vec h = batch_shift_prior_precision * arma::sum(m_prior_mean - m, 1);
+  arma::vec h = batch_shift_prior_precision * (B * batch_shift_prior_mean - arma::sum(m, 1));
   for(arma::uword k = 0; k < K; k++) {
     Q += kappa * cov_inv.slice(k);
     h += kappa * (cov_inv.slice(k) * (mu.col(k) - xi));
@@ -587,7 +546,7 @@ double mvnSampler::mLogKernel(arma::uword b, arma::vec m_b, arma::mat mean_sum) 
   );
   
   for(uword p = 0; p < P; p++) {
-    score += -0.5 * (batch_shift_prior_precision * std::pow(m_b(p) - m_prior_mean(p, b), 2.0) );
+    score += -0.5 * (batch_shift_prior_precision * std::pow(m_b(p) - batch_shift_prior_mean, 2.0) );
   }
 
   return score;
@@ -1105,11 +1064,6 @@ void mvnSampler::metropolisStep() {
     updateClusterCovariance();
     clusterMeanMetropolis();
 
-    // Under the half-normal shift-scale prior the covariate effects are
-    // updated inside sampleShiftsCollapsed().
-    if(use_batch_info && shift_sd_prior_scale <= 0.0) {
-      updateBatchInfo();
-    }
     if(sample_m_scale && shift_sd_prior_scale <= 0.0) {
       sampleMScalePosterior();
     }
@@ -1138,159 +1092,3 @@ void mvnSampler::metropolisStep() {
   }
 };
 
-// =============================================================================
-// Batch-level covariates (opt-in; see mvnSampler.h for the model).
-
-void mvnSampler::initialiseBatchInfo(
-  const arma::mat& Z,
-  const arma::uvec& group,
-  bool sample_scale,
-  double scale_prior_sd
-) {
-  use_batch_info = Z.n_cols > 0;
-  if(!use_batch_info) {
-    return;
-  }
-  if(Z.n_rows != B) {
-    Rcpp::stop("batch_info: the design matrix must have one row per batch.");
-  }
-  if(group.n_elem != Z.n_cols) {
-    Rcpp::stop("batch_info: one group index is needed per design column.");
-  }
-  if(!(scale_prior_sd > 0.0)) {
-    Rcpp::stop("batch_info_scale must be positive.");
-  }
-  arma::uword G = arma::max(group) + 1;
-  batch_info_Z = Z;
-  batch_info_group = group;
-  sample_batch_info_scale = sample_scale;
-  batch_info_scale_prior_sd = scale_prior_sd;
-  // When the scales are not sampled they stay at this value.
-  batch_info_scale = arma::vec(G).fill(scale_prior_sd);
-  batch_info_coef = arma::zeros<arma::mat>(P, Z.n_cols);
-  updateBatchShiftPriorMean();
-}
-
-void mvnSampler::updateBatchShiftPriorMean() {
-  m_prior_mean = batch_info_coef * batch_info_Z.t();
-}
-
-void mvnSampler::sampleBatchInfoPrior() {
-  if(sample_batch_info_scale) {
-    for(arma::uword g = 0; g < batch_info_scale.n_elem; g++) {
-      batch_info_scale(g) = std::abs(arma::randn<double>()) * batch_info_scale_prior_sd;
-    }
-  }
-  double delta = std::sqrt(delta_2);
-  for(arma::uword j = 0; j < batch_info_Z.n_cols; j++) {
-    double sd_j = delta * batch_info_scale(batch_info_group(j));
-    for(arma::uword p = 0; p < P; p++) {
-      batch_info_coef(p, j) = arma::randn<double>() * sd_j;
-    }
-  }
-  updateBatchShiftPriorMean();
-}
-
-void mvnSampler::updateBatchInfo() {
-  sampleBatchInfoCoef();
-  if(sample_batch_info_scale) {
-    sampleBatchInfoScaleCentred();
-    sampleBatchInfoScaleNonCentred();
-  }
-  updateBatchShiftPriorMean();
-}
-
-// Standardised scales of the covariate effects, alpha_j = d_j eps_j with
-// d_j = delta tau_g(j) and eps ~ N(0, I) a priori. Drawing eps keeps every
-// posterior precision finite however small a tau_g becomes (the direct form
-// has 1 / tau^2 on its diagonal).
-arma::vec mvnSampler::batchInfoEffectSd() {
-  arma::uword J = batch_info_Z.n_cols;
-  arma::vec d(J);
-  for(arma::uword j = 0; j < J; j++) {
-    d(j) = std::sqrt(delta_2) * batch_info_scale(batch_info_group(j));
-  }
-  return d;
-}
-
-void mvnSampler::sampleBatchInfoCoef() {
-  // alpha | m, lambda_2, tau: the features are independent a priori and
-  // share the design, so one J x J posterior precision serves them all.
-  const arma::mat& Z = batch_info_Z;
-  arma::uword J = Z.n_cols;
-  double resid_var = delta_2 * lambda_2;
-  arma::vec d = batchInfoEffectSd();
-  arma::mat ZD = Z.each_row() % d.t(); // B x J
-  arma::mat Q = ZD.t() * ZD / resid_var + arma::eye(J, J);
-  arma::mat U;
-  if(!arma::chol(U, arma::symmatu(Q))) {
-    Rcpp::stop("batch_info: the posterior precision of the covariate effects is not positive definite.");
-  }
-  arma::mat rhs = ZD.t() * m.t() / resid_var; // J x P
-  arma::mat post_mean = arma::solve(arma::trimatu(U), arma::solve(arma::trimatl(U.t()), rhs));
-  arma::mat eps_t = post_mean + arma::solve(arma::trimatu(U), arma::randn<arma::mat>(J, P));
-  batch_info_coef = (eps_t.each_col() % d).t();
-}
-
-void mvnSampler::sampleBatchInfoCoefCollapsed(const arma::cube& W, const arma::mat& v) {
-  // alpha | lambda_2, tau with the shifts integrated out: batch b
-  // contributes -mu0' W_b mu0 / 2 + mu0' v_b with mu0 = alpha z_b, i.e.
-  // (z_b z_b') (x) W_b to the precision of vec(alpha) (feature fastest) and
-  // z_b (x) v_b to its linear term. W_b is bounded by H_b as the shift
-  // variance goes to zero, so this does not lock to the shifts.
-  const arma::mat& Z = batch_info_Z;
-  arma::uword J = Z.n_cols, PJ = P * J;
-  arma::mat prec = arma::zeros<arma::mat>(PJ, PJ);
-  arma::vec lin = arma::zeros<arma::vec>(PJ);
-  for(arma::uword b = 0; b < B; b++) {
-    arma::vec z_b = Z.row(b).t();
-    prec += arma::kron(z_b * z_b.t(), W.slice(b));
-    lin += arma::kron(z_b, v.col(b));
-  }
-  arma::vec dd = arma::kron(batchInfoEffectSd(), arma::ones<arma::vec>(P));
-  arma::mat Q = (prec.each_col() % dd).each_row() % dd.t();
-  Q.diag() += 1.0;
-  arma::mat U;
-  if(!arma::chol(U, arma::symmatu(Q))) {
-    Rcpp::stop("batch_info: the posterior precision of the covariate effects is not positive definite.");
-  }
-  arma::vec rhs = dd % lin;
-  arma::vec post_mean = arma::solve(arma::trimatu(U), arma::solve(arma::trimatl(U.t()), rhs));
-  arma::vec eps = post_mean + arma::solve(arma::trimatu(U), arma::randn<arma::vec>(PJ));
-  batch_info_coef = arma::reshape(dd % eps, P, J);
-}
-
-void mvnSampler::sampleBatchInfoScaleCentred() {
-  // tau_g | alpha, on u = log(tau_g), under the half-normal prior.
-  double s2 = std::pow(batch_info_scale_prior_sd, 2.0);
-  for(arma::uword g = 0; g < batch_info_scale.n_elem; g++) {
-    arma::uvec cols = arma::find(batch_info_group == g);
-    double n = (double) (P * cols.n_elem);
-    double ss = arma::accu(arma::square(batch_info_coef.cols(cols))) / delta_2;
-    auto log_f = [&](double u) {
-      double t2 = std::exp(2.0 * u);
-      return -n * u - ss / (2.0 * t2) - t2 / (2.0 * s2) + u;
-    };
-    batch_info_scale(g) = std::exp(sliceSample(std::log(batch_info_scale(g)), log_f, 1.0));
-  }
-}
-
-void mvnSampler::sampleBatchInfoScaleNonCentred() {
-  // tau_g | alpha_g / tau_g, m. The shifts are Gaussian in tau_g given the
-  // standardised effects, so with the half-normal prior the conditional is
-  // a normal truncated to (0, Inf) (the interweaving of Yu & Meng, 2011).
-  const arma::mat& Z = batch_info_Z;
-  double resid_var = delta_2 * lambda_2, s2 = std::pow(batch_info_scale_prior_sd, 2.0);
-  for(arma::uword g = 0; g < batch_info_scale.n_elem; g++) {
-    arma::uvec cols = arma::find(batch_info_group == g);
-    arma::mat a_tilde = batch_info_coef.cols(cols) / batch_info_scale(g);
-    arma::mat D = a_tilde * Z.cols(cols).t(); // P x B
-    arma::mat R0 = m - (batch_info_coef * Z.t() - batch_info_coef.cols(cols) * Z.cols(cols).t());
-    double prec = arma::accu(D % D) / resid_var + 1.0 / s2;
-    double mean = (arma::accu(R0 % D) / resid_var) / prec;
-    // Positive by construction; the floor only guards against underflow.
-    double tau_new = std::max(rTruncNormPositive(mean, 1.0 / std::sqrt(prec)), 1e-300);
-    batch_info_scale(g) = tau_new;
-    batch_info_coef.cols(cols) = a_tilde * tau_new;
-  }
-}

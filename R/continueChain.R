@@ -115,17 +115,7 @@ continueChain <- function(mcmc_output,
     gp_beta = last_col(mcmc_output$gp_beta),
     gamma = if (isTRUE(mcmc_output$include_interaction)) last_slice(mcmc_output$gamma, P, K_max * B) else NULL,
     tau2_interaction = if (isTRUE(mcmc_output$include_interaction)) as.numeric(mcmc_output$tau2_interaction) else NULL,
-    lambda_2 = if (sample_m_scale) as.numeric(mcmc_output$lambda_2)[last] else NULL,
-    batch_info_coef = if (!is.null(mcmc_output$batch_info_coef)) {
-      unname(matrix(mcmc_output$batch_info_coef[, , last], nrow = P))
-    } else {
-      NULL
-    },
-    batch_info_scale = if (!is.null(mcmc_output$batch_info_scale)) {
-      as.numeric(as.matrix(mcmc_output$batch_info_scale)[, last])
-    } else {
-      NULL
-    }
+    lambda_2 = if (sample_m_scale) as.numeric(mcmc_output$lambda_2)[last] else NULL
   )
   state <- state[!vapply(state, is.null, logical(1))]
 
@@ -208,9 +198,6 @@ continueChain <- function(mcmc_output,
     kappa = mcmc_output$kappa %||% 0.01,
     column_type = mcmc_output$column_type,
     censor_code = mcmc_output$censor_code,
-    batch_info = mcmc_output$batch_info,
-    batch_info_scale = mcmc_output$batch_info_prior_scale %||% 0.5,
-    sample_batch_info_scale = mcmc_output$sample_batch_info_scale %||% TRUE,
     shift_sd_prior_scale = mcmc_output$shift_sd_prior_scale,
     verbose = FALSE,
     .warm_start = list(state = state)
@@ -239,11 +226,10 @@ continueChain <- function(mcmc_output,
     "samples", "weights", "t_df", "observed_likelihood", "complete_likelihood",
     "BIC", "lambda_2", "rho", "gp_tau2", "gp_length_scale"
   )
-  draws_in_cols <- c("pp_mu", "pp_tau2", "gp_beta", "batch_info_scale")
+  draws_in_cols <- c("pp_mu", "pp_tau2", "gp_beta")
   draws_in_slices <- c(
     "means", "covariance", "batch_shift", "batch_scale", "mean_sum",
-    "alloc", "batch_corrected_data", "latent_data", "gamma", "w_batch", "eta_logit",
-    "batch_info_coef"
+    "alloc", "batch_corrected_data", "latent_data", "gamma", "w_batch", "eta_logit"
   )
 
   out <- new
@@ -257,11 +243,7 @@ continueChain <- function(mcmc_output,
       cbind(a, b)
     } else {
       d <- dim(a)
-      dn <- dimnames(a)
-      array(c(a, b),
-        dim = c(d[1], d[2], d[3] + dim(b)[3]),
-        dimnames = if (is.null(dn)) NULL else list(dn[[1]], dn[[2]], NULL)
-      )
+      array(c(a, b), dim = c(d[1], d[2], d[3] + dim(b)[3]))
     }
   }
 

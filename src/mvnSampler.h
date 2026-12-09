@@ -118,60 +118,6 @@ public:
   arma::uvec mu_count, cov_count, m_count, S_count;
   arma::vec xi, cov_log_det;
 
-  // Centre of each batch shift's prior, m_{p,b} ~ N(m_prior_mean(p, b),
-  // delta_2 * lambda_2). Every entry is batch_shift_prior_mean (0) unless
-  // batch-level covariates are used (see below), so without them the
-  // model, and every random draw, is unchanged.
-  arma::mat m_prior_mean;
-
-  // ===========================================================================
-  // Batch-level covariates (opt-in; use_batch_info). Batches that share a
-  // processing condition (operator, instrument, reagent lot) or have similar
-  // values of a continuous covariate (buffer age) are expected to have
-  // similar shifts. The shift prior's centre becomes a regression on the
-  // batch design matrix Z (B x J, built and centred in R; see
-  // .prepareBatchInfo()):
-  //
-  //   m_{p,b} = sum_j Z(b, j) alpha(p, j) + e_{p,b},  e ~ N(0, delta_2 lambda_2)
-  //   alpha(p, j) ~ N(0, delta_2 tau_{g(j)}^2),  tau_g ~ HalfNormal(0, s^2)
-  //
-  // Each covariate g (a factor's centred one-hot columns, or a standardised
-  // numeric column) has one scale tau_g, shared across the P features: with
-  // few levels a per-feature variance would not be estimable. This is the
-  // multilevel model with group-level predictors (Gelman & Hill, 2007,
-  // ch. 12-13) and the variance-component view of Gelman (2005, Ann.
-  // Statist. 33(1)); the half-normal prior on the scale follows Gelman
-  // (2006, Bayesian Analysis 1(3)). The residual e_{p,b} is kept, so causes
-  // missing from Z still have somewhere to go.
-  //
-  // Updates (updateBatchInfo()): alpha | m is a conjugate Gaussian
-  // regression per feature; each tau_g is then moved twice, by a slice
-  // sampler given alpha (centred) and by an exact truncated-normal draw
-  // given alpha / tau_g and m (non-centred), so that neither a strongly nor
-  // a weakly informed tau_g stalls (the interweaving of Yu & Meng, 2011,
-  // J. Comput. Graph. Statist. 20(3); Papaspiliopoulos, Roberts & Skold,
-  // 2007, Statist. Sci. 22(1)). Under the half-normal shift-scale prior,
-  // alpha and the centred tau_g step are instead drawn with the shifts
-  // integrated out, inside sampleShiftsCollapsed().
-  bool use_batch_info = false, sample_batch_info_scale = true;
-  arma::mat batch_info_Z, batch_info_coef;
-  arma::uvec batch_info_group;
-  arma::vec batch_info_scale;
-  double batch_info_scale_prior_sd = 0.5;
-  void initialiseBatchInfo(
-    const arma::mat& Z,
-    const arma::uvec& group,
-    bool sample_scale,
-    double scale_prior_sd
-  );
-  void updateBatchShiftPriorMean();
-  void sampleBatchInfoPrior();
-  void updateBatchInfo();
-  arma::vec batchInfoEffectSd();
-  void sampleBatchInfoCoef();
-  void sampleBatchInfoCoefCollapsed(const arma::cube& W, const arma::mat& v);
-  void sampleBatchInfoScaleCentred();
-  void sampleBatchInfoScaleNonCentred();
 
   arma::mat scale, mu, m, S, cov_comb_log_det, mean_sum, Y;
   arma::cube cov, cov_inv, cov_comb, cov_comb_inv;
@@ -236,7 +182,7 @@ public:
   // prior, where the fit never adapted a random-walk window for the shifts.
   void sampleShiftExact(arma::uword b);
 
-  // Translation move (opt-in; translate_locations). The likelihood depends
+  // Translation move (translate_locations; on by default from R). The likelihood depends
   // on mu_k and m_b only through mu_k + m_b, so (mu_k - c, m_b + c) leaves
   // it unchanged for any c in R^P and only the priors decide where the
   // common level sits. Updating mu and m one at a time moves along this

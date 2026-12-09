@@ -71,14 +71,6 @@ struct ChainSettings {
   bool sample_s_scale;
   double a_s, b_s, s_scale_proposal_window;
 
-  // Batch-level covariates for the batch-shift prior (see mvnSampler.h):
-  // a B x J centred design and the covariate (group) each column belongs
-  // to. An empty design switches the feature off.
-  arma::mat batch_info_Z;
-  arma::uvec batch_info_group;
-  bool sample_batch_info_scale;
-  double batch_info_scale;
-
   // Half-normal prior scale for the shift standard deviation (0: the
   // default inverse-gamma prior on lambda_2) and the translation move
   // (see mvnSampler.h).
@@ -115,10 +107,6 @@ struct ChainSettings {
     a_s(Rcpp::as<double>(settings["a_s"])),
     b_s(Rcpp::as<double>(settings["b_s"])),
     s_scale_proposal_window(Rcpp::as<double>(settings["s_scale_proposal_window"])),
-    batch_info_Z(settings.containsElementNamed("batch_info_Z") ? Rcpp::as<arma::mat>(settings["batch_info_Z"]) : arma::mat()),
-    batch_info_group(settings.containsElementNamed("batch_info_group") ? Rcpp::as<arma::uvec>(settings["batch_info_group"]) : arma::uvec()),
-    sample_batch_info_scale(!settings.containsElementNamed("sample_batch_info_scale") || Rcpp::as<bool>(settings["sample_batch_info_scale"])),
-    batch_info_scale(settings.containsElementNamed("batch_info_scale") ? Rcpp::as<double>(settings["batch_info_scale"]) : 0.5),
     shift_sd_prior_scale(settings.containsElementNamed("shift_sd_prior_scale") ? Rcpp::as<double>(settings["shift_sd_prior_scale"]) : 0.0),
     translate_locations(settings.containsElementNamed("translate_locations") && Rcpp::as<bool>(settings["translate_locations"])),
     warm_start(Rcpp::as<Rcpp::List>(settings["warm_start"])) {}
@@ -286,8 +274,6 @@ Rcpp::List runSemisupervisedChain(
   // Split the diffuse level/slope out of the ellipse whenever ESS is on (a no-op for the Matern kernel).
   s.gp_ess_split_level = s.gp_use_ess;
   s.gp_tau_pc_rate = cs.weight_prior_type == 2 ? cs.gp_tau_pc_rate : 0.0;
-  s.initialiseBatchInfo(cs.batch_info_Z, cs.batch_info_group, cs.sample_batch_info_scale, cs.batch_info_scale);
-  const bool use_batch_info = s.use_batch_info;
 
   arma::umat class_record(n_saved, N, arma::fill::zeros);
 
@@ -319,14 +305,6 @@ Rcpp::List runSemisupervisedChain(
   // augmented every sweep (missing, censored or binary values), so it is
   // only stored then; cov_comb is not stored at all, it is rebuilt in R from
   // `covariance` and `batch_scale` (see .covCombFromDraws()).
-  // Batch-covariate effects and scales, stored only when that prior is used.
-  arma::cube batch_info_coef_saved;
-  arma::mat batch_info_scale_saved;
-  if(use_batch_info) {
-    batch_info_coef_saved.zeros(P, s.batch_info_Z.n_cols, n_saved);
-    batch_info_scale_saved.zeros(s.batch_info_scale.n_elem, n_saved);
-  }
-
   const bool save_latent = s.items_to_augment.n_elem > 0;
   arma::cube latent_data;
   if(save_latent) {
@@ -358,23 +336,6 @@ Rcpp::List runSemisupervisedChain(
   if(sample_m_scale && cs.warm_start.containsElementNamed("lambda_2")) {
     s.lambda_2 = Rcpp::as<double>(cs.warm_start["lambda_2"]);
     s.batch_shift_prior_precision = 1.0 / (s.delta_2 * s.lambda_2);
-  }
-  if(use_batch_info) {
-    if(cs.warm_start.containsElementNamed("batch_info_coef")) {
-      arma::mat coef_in = Rcpp::as<arma::mat>(cs.warm_start["batch_info_coef"]);
-      if(coef_in.n_rows != P || coef_in.n_cols != s.batch_info_Z.n_cols) {
-        Rcpp::stop("warm start: batch_info_coef must be P x J.");
-      }
-      s.batch_info_coef = coef_in;
-    }
-    if(cs.warm_start.containsElementNamed("batch_info_scale")) {
-      arma::vec scale_in = Rcpp::as<arma::vec>(cs.warm_start["batch_info_scale"]);
-      if(scale_in.n_elem != s.batch_info_scale.n_elem) {
-        Rcpp::stop("warm start: batch_info_scale must have one entry per covariate.");
-      }
-      s.batch_info_scale = scale_in;
-    }
-    s.updateBatchShiftPriorMean();
   }
   s.matrixCombinations();
 
@@ -416,7 +377,7 @@ Rcpp::List runSemisupervisedChain(
       extras.adapt(s, n_adapt);
       // Under the half-normal shift-scale prior the shifts are drawn
       // exactly (always "accepted"), so there is no step size to adapt;
-      // the window keeps its starting value for predictNewBatch().
+      // prediction draws the new batch's shift exactly as well.
       if(s.shift_sd_prior_scale <= 0.0) {
         s.m_proposal_window = robbinsMonroUpdate(s.m_proposal_window, arma::mean(arma::conv_to<arma::vec>::from(s.m_count - prev_m_count)), 0.234, n_adapt);
       }
@@ -469,11 +430,6 @@ Rcpp::List runSemisupervisedChain(
       pp_mu_saved.col(save_int) = s.pp_mu;
       pp_tau2_saved.col(save_int) = s.pp_tau2;
       gp_beta_saved.col(save_int) = s.gp_beta;
-
-      if(use_batch_info) {
-        batch_info_coef_saved.slice(save_int) = s.batch_info_coef;
-        batch_info_scale_saved.col(save_int) = s.batch_info_scale;
-      }
 
       extras.record(s, save_int);
 
@@ -531,10 +487,6 @@ Rcpp::List runSemisupervisedChain(
   out["sample_s_scale"] = cs.sample_s_scale;
   out["s_scale_acceptance_rate"] = (double) s.s_scale_count / n_iter;
   out["final_s_scale_proposal_window"] = s.s_scale_proposal_window;
-  if(use_batch_info) {
-    out["batch_info_coef"] = batch_info_coef_saved;
-    out["batch_info_scale"] = batch_info_scale_saved;
-  }
   extras.write(s, out, n_iter);
   return out;
 }

@@ -54,9 +54,6 @@ runBatchMix(
   pp_tau2_rate = 1,
   pp_mu_prior_sd = 10,
   kappa = 0.01,
-  batch_info = NULL,
-  batch_info_scale = 0.5,
-  sample_batch_info_scale = TRUE,
   shift_sd_prior_scale = NULL,
   column_type = NULL,
   censor_code = NULL,
@@ -353,45 +350,9 @@ default, 0.01, a prior sd ten times the cluster spread) are weakly
 informative; large values pull every cluster mean towards \eqn{\xi}.
 Must be positive.}
 
-\item{batch_info}{Optional batch-level covariates that inform which
-batches are expected to have similar shifts: a data.frame with one row per
-batch (e.g. operator, instrument, reagent lot, buffer age). Rows are
-matched to batches by a \code{batch} column if there is one, else by row
-names, else taken in the order of \code{sort(unique(batch_vec))}. Factor,
-character and logical columns are categorical; numeric columns are
-continuous (code a numeric identifier as a factor). With covariates, the
-prior centre of batch \eqn{b}'s shift is a regression on them,
-\deqn{m_{p,b} = \sum_j Z_{bj} \alpha_{pj} + e_{p,b},\quad
-e_{p,b} \sim N(0, \delta^2 \lambda^2),}
-where \eqn{Z} holds each factor's levels as centred indicators and each
-numeric covariate centred and scaled to unit standard deviation over the
-batches, \eqn{\alpha_{pj} \sim N(0, \delta^2 \tau_g^2)}, and each
-covariate \eqn{g} has its own scale \eqn{\tau_g}, shared across features
-(\eqn{\delta^2} is the mean marginal variance of \code{X}, as for the
-shift prior). The residual \eqn{e_{p,b}} is kept, so batch effects need
-not lie entirely in the span of the covariates. The covariate effects are
-returned as \code{batch_info_coef} (\eqn{P \times J} per draw) and the
-scales as \code{batch_info_scale}, a variance-component summary of which
-covariates drive the batch effects. With many cells per batch this prior
-moves the fitted shifts little; it matters most when a batch's
-composition makes its shift hard to separate from the class means, and
-for \code{predictNewBatch()}, where a new batch's covariates set the
-centre of its predicted shift. Covariates confounded with biology (e.g.
-one operator ran every case sample) cannot separate the two. Default
-\code{NULL}: no covariates, the original exchangeable shift prior.}
-
-\item{batch_info_scale}{The scale of the half-normal prior on each
-covariate's \eqn{\tau_g}, in units of the data's mean marginal standard
-deviation (default 0.5), or the fixed value of every \eqn{\tau_g} if
-\code{sample_batch_info_scale = FALSE}.}
-
-\item{sample_batch_info_scale}{Logical; if \code{TRUE} (the default) each
-\eqn{\tau_g} is estimated, otherwise held at \code{batch_info_scale}.}
-
 \item{shift_sd_prior_scale}{\code{NULL} (the default) or a positive
-number. The batch shifts have prior \eqn{m_{p,b} \sim N(c_{p,b}, \delta^2
-\lambda^2)}, with \eqn{c_{p,b}} zero or the \code{batch_info} regression and
-\eqn{\delta^2} the mean marginal variance of \code{X}. By default
+number. The batch shifts have prior \eqn{m_{p,b} \sim N(0, \delta^2
+\lambda^2)}, with \eqn{\delta^2} the mean marginal variance of \code{X}. By default
 \eqn{\lambda^2 \sim} InvGamma(3, 1). That prior has no mass near zero
 (\eqn{P(\lambda < 0.2) \approx 5 \times 10^{-9}}), and \eqn{\delta^2}
 includes the separation between classes, so it rules out batch effects
@@ -401,13 +362,14 @@ batches. A number here replaces it with \eqn{\lambda \sim}
 half-normal(0, \code{shift_sd_prior_scale}), which has its mode at zero;
 Gelman (2006) makes the case against inverse-gamma priors on group-level
 variances and for half-t priors on the standard deviation, of which the
-half-normal is the limit. The scale is still a choice: 0.5, the same as
-\code{batch_info_scale}, says a batch standard deviation larger than the
-data's (\eqn{\lambda > 1}) has prior probability about 0.05. Needs
+half-normal is the limit. The scale is still a choice, and it matters
+more with few batches: 0.5 says a batch standard deviation larger than
+the data's (\eqn{\lambda > 1}) has prior probability about 0.05. Because
+\eqn{\delta^2} pools all features and includes the class separation, the
+same number means different things on differently scaled data. Needs
 \code{m_scale = NULL}; not available for \code{type = "MVT"}. With this
-prior, \eqn{\lambda} (and, with \code{batch_info}, the covariate effects)
-are drawn with the shifts integrated out and the shifts are then drawn
-exactly. This avoids the funnel between a small \eqn{\lambda} and the
+prior, \eqn{\lambda} is drawn with the shifts integrated out and the
+shifts are then drawn exactly. This avoids the funnel between a small \eqn{\lambda} and the
 shifts that traps one-at-a-time updates.}
 
 \item{column_type}{Only used if \code{type} is 'MVN_MIXED': a P-vector, 0

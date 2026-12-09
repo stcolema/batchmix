@@ -377,8 +377,8 @@ double rpgInt(arma::uword h, double z);
 // "Slice sampling", Annals of Statistics 31(3), sections 4.1 and 4.2).
 // `log_f` is the log target up to a constant. It needs no tuning beyond an
 // initial bracket width `w`, which only affects efficiency. Used for the
-// scale hyperparameters of the batch-shift and batch-covariate priors,
-// whose conditionals are not of a standard form under a half-normal prior.
+// batch-shift scale, whose collapsed conditional under the half-normal prior
+// is not of a standard form.
 template <class LogDensity>
 double sliceSample(double x0, LogDensity log_f, double w = 1.0,
                    arma::uword max_steps = 50) {
@@ -408,11 +408,5 @@ double sliceSample(double x0, LogDensity log_f, double w = 1.0,
   }
   return x0;
 }
-
-// One draw from N(mean, sd^2) truncated to (0, Inf), by plain rejection when
-// at least half the mass is kept and by Robert's (1995) exponential
-// rejection sampler otherwise ("Simulation of truncated normal variables",
-// Statistics and Computing 5, 121-125).
-double rTruncNormPositive(double mean, double sd);
 
 #endif /* GENFUN_H */

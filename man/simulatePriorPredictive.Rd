@@ -29,9 +29,6 @@ simulatePriorPredictive(
   t_df_loc = 2,
   n_datasets = 1,
   K = NULL,
-  batch_info = NULL,
-  batch_info_scale = 0.5,
-  sample_batch_info_scale = TRUE,
   shift_sd_prior_scale = NULL
 )
 }
@@ -115,9 +112,6 @@ is 'MVT'. Defaults match \code{mvtSampler}'s own defaults
 draw.}
 
 \item{K}{Deprecated; use \code{K_max}.}
-
-\item{batch_info, batch_info_scale, sample_batch_info_scale}{Batch-level
-covariates for the batch-shift prior, as in \code{\link{runBatchMix}}.}
 
 \item{shift_sd_prior_scale}{Half-normal prior scale for the batch-shift
 standard deviation, as in \code{\link{runBatchMix}}.}

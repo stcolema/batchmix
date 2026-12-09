@@ -595,21 +595,18 @@ Rcpp::List gpWeightChainData(
   );
 }
 
-//' @title Prior-only chain with batch covariates (internal)
-//' @description Runs the MVN or MVN_LKJ sweep, including the batch-covariate
-//' updates, with the data likelihood switched off, so
-//' that the joint stationary law of every parameter is the prior (see the
-//' header of this file). Labels are held fixed.
+//' @title Prior-only chain for the batch-shift updates (internal)
+//' @description Runs the MVN or MVN_LKJ sweep, including the half-normal
+//' shift-scale update and the translation move when asked for, with the data
+//' likelihood switched off, so that the joint stationary law of every
+//' parameter is the prior (see the header of this file). Labels are held
+//' fixed.
 //' @param X Data matrix (only its dimensions and empirical-Bayes scales
 //' matter).
 //' @param K,B Number of clusters and batches.
 //' @param labels,batch_vec 0-indexed cluster and batch labels of the rows.
 //' @param n_iter,thin Sweeps, and the interval at which they are recorded.
 //' @param lkj Use the MVN_LKJ sampler rather than the MVN one.
-//' @param Z,group Batch design (B x J) and 0-indexed covariate of each column;
-//' a zero-column Z switches batch covariates off.
-//' @param batch_info_scale Scale of the half-normal prior on each covariate's
-//' scale.
 //' @param m_scale The batch-shift prior scale lambda^2 (fixed unless
 //' shift_sd_prior_scale > 0).
 //' @param shift_sd_prior_scale If positive, sample sqrt(lambda^2) under a
@@ -618,7 +615,7 @@ Rcpp::List gpWeightChainData(
 //' @return A list of traces and the fixed scales needed to standardise them.
 //' @keywords internal
 // [[Rcpp::export]]
-Rcpp::List priorOnlyStructuredChain(
+Rcpp::List priorOnlyShiftChain(
   arma::mat X,
   arma::uword K,
   arma::uword B,
@@ -627,9 +624,6 @@ Rcpp::List priorOnlyStructuredChain(
   arma::uword n_iter,
   arma::uword thin,
   bool lkj,
-  arma::mat Z,
-  arma::uvec group,
-  double batch_info_scale,
   double m_scale,
   double shift_sd_prior_scale = 0.0,
   bool translate = false
@@ -649,14 +643,11 @@ Rcpp::List priorOnlyStructuredChain(
   s->shift_sd_prior_scale = shift_sd_prior_scale;
   s->sample_m_scale = shift_sd_prior_scale > 0.0;
   s->translate_locations = translate;
-  s->initialiseBatchInfo(Z, group, true, batch_info_scale);
   s->sampleFromPriors();
   s->matrixCombinations();
 
-  uword n_saved = n_iter / thin, J_b = Z.n_cols;
-  cube mu_trace(P, K, n_saved), m_trace(P, B, n_saved), cov_trace(P, P * K, n_saved),
-    coef_trace(P, J_b, n_saved);
-  mat tau_trace(s->batch_info_scale.n_elem, n_saved);
+  uword n_saved = n_iter / thin;
+  cube mu_trace(P, K, n_saved), m_trace(P, B, n_saved), cov_trace(P, P * K, n_saved);
   vec lambda_2_trace(n_saved);
 
   uword save = 0;
@@ -669,10 +660,6 @@ Rcpp::List priorOnlyStructuredChain(
       for(uword k = 0; k < K; k++) {
         cov_trace.slice(save).cols(k * P, (k + 1) * P - 1) = s->cov.slice(k);
       }
-      if(s->use_batch_info) {
-        coef_trace.slice(save) = s->batch_info_coef;
-        tau_trace.col(save) = s->batch_info_scale;
-      }
       save++;
     }
   }
@@ -681,8 +668,6 @@ Rcpp::List priorOnlyStructuredChain(
     Rcpp::Named("mu") = mu_trace,
     Rcpp::Named("m") = m_trace,
     Rcpp::Named("cov") = cov_trace,
-    Rcpp::Named("coef") = coef_trace,
-    Rcpp::Named("tau") = tau_trace,
     Rcpp::Named("xi") = s->xi,
     Rcpp::Named("kappa") = s->kappa,
     Rcpp::Named("delta_2") = s->delta_2,

@@ -32,9 +32,6 @@ struct PredictionInputs {
   arma::umat label_draws;
   arma::cube means_draws, cov_draws, batch_shift_draws, batch_scale_draws;
   arma::mat shift_new_init, scale_new_init;
-  // Prior centre of the new batch's shift for each draw (P x n_draws): zero
-  // unless the model has batch-level covariates (see mvnSampler.h).
-  arma::mat shift_prior_mean_new;
   double m_scale, shift_sd_prior_scale;
   arma::vec lambda_2_draws;
   bool sample_m_scale;
@@ -75,9 +72,6 @@ struct PredictionInputs {
     batch_scale_draws(Rcpp::as<arma::cube>(a["batch_scale_draws"])),
     shift_new_init(Rcpp::as<arma::mat>(a["shift_new_init"])),
     scale_new_init(Rcpp::as<arma::mat>(a["scale_new_init"])),
-    shift_prior_mean_new(a.containsElementNamed("shift_prior_mean_new") ?
-      Rcpp::as<arma::mat>(a["shift_prior_mean_new"]) :
-      arma::zeros<arma::mat>(Rcpp::as<arma::mat>(a["shift_new_init"]).n_rows, Rcpp::as<arma::mat>(a["shift_new_init"]).n_cols)),
     m_scale(Rcpp::as<double>(a["m_scale"])),
     shift_sd_prior_scale(a.containsElementNamed("shift_sd_prior_scale") ?
       Rcpp::as<double>(a["shift_sd_prior_scale"]) : 0.0),
@@ -225,7 +219,6 @@ Rcpp::List runPrediction(SamplerT& s, Extras& extras, const PredictionInputs& in
 
     s.m.cols(0, B - 1) = in.batch_shift_draws.slice(t);
     s.m.col(predict_batch) = in.shift_new_init.col(t);
-    s.m_prior_mean.col(predict_batch) = in.shift_prior_mean_new.col(t);
     s.S.cols(0, B - 1) = in.batch_scale_draws.slice(t);
     s.S.col(predict_batch) = in.scale_new_init.col(t);
 

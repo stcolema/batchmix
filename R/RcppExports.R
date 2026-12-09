@@ -675,21 +675,18 @@ gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_ty
     .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters, hyper_pw, ess_split_level, tau_pc_rate, use_pg)
 }
 
-#' @title Prior-only chain with batch covariates (internal)
-#' @description Runs the MVN or MVN_LKJ sweep, including the batch-covariate
-#' updates, with the data likelihood switched off, so
-#' that the joint stationary law of every parameter is the prior (see the
-#' header of this file). Labels are held fixed.
+#' @title Prior-only chain for the batch-shift updates (internal)
+#' @description Runs the MVN or MVN_LKJ sweep, including the half-normal
+#' shift-scale update and the translation move when asked for, with the data
+#' likelihood switched off, so that the joint stationary law of every
+#' parameter is the prior (see the header of this file). Labels are held
+#' fixed.
 #' @param X Data matrix (only its dimensions and empirical-Bayes scales
 #' matter).
 #' @param K,B Number of clusters and batches.
 #' @param labels,batch_vec 0-indexed cluster and batch labels of the rows.
 #' @param n_iter,thin Sweeps, and the interval at which they are recorded.
 #' @param lkj Use the MVN_LKJ sampler rather than the MVN one.
-#' @param Z,group Batch design (B x J) and 0-indexed covariate of each column;
-#' a zero-column Z switches batch covariates off.
-#' @param batch_info_scale Scale of the half-normal prior on each covariate's
-#' scale.
 #' @param m_scale The batch-shift prior scale lambda^2 (fixed unless
 #' shift_sd_prior_scale > 0).
 #' @param shift_sd_prior_scale If positive, sample sqrt(lambda^2) under a
@@ -697,8 +694,8 @@ gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_ty
 #' @param translate Run the translation move.
 #' @return A list of traces and the fixed scales needed to standardise them.
 #' @keywords internal
-priorOnlyStructuredChain <- function(X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, m_scale, shift_sd_prior_scale = 0.0, translate = FALSE) {
-    .Call('_batchmix_priorOnlyStructuredChain', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, m_scale, shift_sd_prior_scale, translate)
+priorOnlyShiftChain <- function(X, K, B, labels, batch_vec, n_iter, thin, lkj, m_scale, shift_sd_prior_scale = 0.0, translate = FALSE) {
+    .Call('_batchmix_priorOnlyShiftChain', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, n_iter, thin, lkj, m_scale, shift_sd_prior_scale, translate)
 }
 
 #' @title Sample semi-supervised MVN Mixture model

@@ -173,11 +173,6 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
   # Batch x cluster interaction term and GP-correlated batch weights (if
   # requested when the chain was run) need the same burn-in applied as
   # every other sampled quantity above.
-  if (!is.null(mcmc_output$batch_info_coef)) {
-    new_output$batch_info_coef <- mcmc_output$batch_info_coef[, , keep_indices, drop = FALSE]
-    new_output$batch_info_scale <- mcmc_output$batch_info_scale[, keep_indices, drop = FALSE]
-  }
-
   interaction_used <- isTRUE(mcmc_output$include_interaction)
   if (interaction_used) {
     new_output$gamma <- mcmc_output$gamma[, , keep_indices, drop = FALSE]

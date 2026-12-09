@@ -92,9 +92,6 @@ void mvtSampler::sampleFromPriors() {
   sampleMuPrior();
   sampleDFPrior();
   sampleSPrior();
-  if(use_batch_info) {
-    sampleBatchInfoPrior();
-  }
   sampleMPrior();
   if(include_interaction) {
     sampleGammaPrior();
@@ -256,7 +253,7 @@ double mvtSampler::mLogKernel(arma::uword b, arma::vec m_b, arma::mat mean_sum) 
   );
   
   for(arma::uword p = 0; p < P; p++) {
-    score += -0.5 * batch_shift_prior_precision * std::pow(m_b(p) - m_prior_mean(p, b), 2.0);
+    score += -0.5 * batch_shift_prior_precision * std::pow(m_b(p) - batch_shift_prior_mean, 2.0);
   }
   return score;
 };
@@ -485,9 +482,6 @@ void mvtSampler::metropolisStep() {
     clusterMeanMetropolis();
     clusterDFMetropolis();
 
-    if(use_batch_info) {
-      updateBatchInfo();
-    }
     if(sample_m_scale) {
       sampleMScalePosterior();
     }

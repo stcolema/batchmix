@@ -24,16 +24,16 @@ they would otherwise move with the simulated data.
 Run from this directory (the scripts compile with `Rcpp::sourceCpp()` against `../../../src`):
 
 ```sh
-Rscript run_geweke.R <is_t> <n_sc> <thin> <sample_hyper> <sample_hyper> <seed> <interaction> <missing> [shift_hn] [translate] [structured]
+Rscript run_geweke.R <is_t> <n_sc> <thin> <sample_hyper> <sample_hyper> <seed> <interaction> <missing> [shift_hn] [translate]
 Rscript run_geweke_sep.R <mixed> <n_sc> <thin> <seed> [shift_hn] [translate]
 Rscript run_geweke_w.R <type: 1 pp, 2 gp> <kernel: 0, 1, 2> <sample_hyper> <n_sc> <seed>
 ```
 
 The optional arguments: `shift_hn` is the scale of the half-normal prior on the shift SD (0, the default,
-keeps the inverse-gamma prior on `lambda_2`); `translate` turns on the translation move; `structured` adds a
-one-column batch covariate (coded -1, 1), with its scale sampled. (Until 2026-12-09 it also added a
-one-node class hierarchy; the hierarchy has since been removed from the package, so the results below that
-mention it describe the earlier harness.)
+keeps the inverse-gamma prior on `lambda_2`); `translate` turns on the translation move. Until 2026-12-09 a
+further `structured` argument added a batch covariate and a one-node class hierarchy. The hierarchy has been
+removed and batch covariates moved to the `claude/batch-covariates` branch, so the results below that mention
+them describe the earlier drivers.
 
 For each summary the output gives the Monte Carlo and successive-conditional means with a
 z-score (batch-means standard error for the successive-conditional chain), and z-scores of
@@ -77,7 +77,10 @@ shifts, so long runs are cheap and the standard errors come from 400 batch means
   runs: most statistics agree. For `loglam2`, the 75% quantile z was negative in all eight runs (-0.2 to -4.1),
   but in four runs without covariates and hierarchy the same statistic swung from -4.0 to +2.7 within a single
   run. The 40-batch standard errors are too small for this statistic, so the structured pattern is unresolved,
-  not confirmed. See `../structured_priors_review_20261209_1256.md`, finding M9.
+  not confirmed. See `../structured_priors_review_20261209_1256.md`, finding M9. The audit that followed
+  (`../structured_priors_audit_20261209_2002.md`) traced it to the harness: `run_geweke.R` leaves the
+  reference quantile's Monte Carlo variance out of its standard errors, and three runs with standard errors
+  from 800 independent chains gave z of +1.5, -1.0 and +1.6.
 * The overdispersion noted above is general. Every configuration, including baselines older than these
   options, reaches |z| of about 4.5 somewhere, so this harness cannot resolve errors smaller than that.
   Standard errors based on effective sample size would be a better default.

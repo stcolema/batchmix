@@ -18,8 +18,7 @@ predictNewBatch(
   pred_thin = 1,
   column_type = NULL,
   censor_code = NULL,
-  censor_code_new = NULL,
-  new_batch_info = NULL
+  censor_code_new = NULL
 )
 }
 \arguments{
@@ -82,13 +81,6 @@ columns, as in the fit.}
 own censoring indicator, same convention as \code{censor_code}. Defaults
 to no censoring (all-zero) if \code{X_new} has any censored/binary
 columns but this is left \code{NULL}.}
-
-\item{new_batch_info}{Required when the model was fitted with
-\code{batch_info}: a one-row data.frame of the new batch's covariates,
-with the same columns. The new batch's shift is then centred on the
-fitted covariate regression at these values (per posterior draw); a
-factor level not seen in the fit has its effect drawn from the fitted
-prior for that covariate, so the prediction widens accordingly.}
 }
 \value{
 A named list. Always present:
