@@ -575,6 +575,7 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
     shift_prior_mean_new = shift_scale$shift_centre[, draw_idx, drop = FALSE],
     scale_new_init = shift_scale$scale[, draw_idx, drop = FALSE],
     m_scale = processed_chain$m_scale %||% 0.01,
+    shift_sd_prior_scale = processed_chain$shift_sd_prior_scale %||% 0,
     lambda_2_draws = if (isTRUE(processed_chain$sample_m_scale)) processed_chain$lambda_2[draw_idx] else rep(0, length(draw_idx)),
     sample_m_scale = isTRUE(processed_chain$sample_m_scale),
     # rho is always a per-iteration trace (see processMCMCChain.R's note);

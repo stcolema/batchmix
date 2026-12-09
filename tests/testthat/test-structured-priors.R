@@ -256,5 +256,33 @@ test_that("the half-normal shift-scale prior and the translation move run, conti
     initial_labels = sim$labels, fixed = sim$fixed, K_max = 3, verbose = FALSE
   )
   expect_null(plain$shift_sd_prior_scale)
-  expect_null(plain$translate_locations)
+  # The translation move is on by default and recorded; off, nothing is added.
+  expect_true(plain$translate_locations)
+  off <- runBatchMix(sim$data, 20, 10, sim$batch_vec, "MVN",
+    initial_labels = sim$labels, fixed = sim$fixed, K_max = 3,
+    control = batchmixControl(translate_locations = FALSE), verbose = FALSE
+  )
+  expect_null(off$translate_locations)
+})
+
+test_that("predictNewBatch(X_new = ) finds a new batch's shift under the half-normal prior", {
+  # The fit draws the shifts exactly, so it never adapts m_proposal_window.
+  # Prediction used that unadapted window for the new batch and, in this
+  # setting, missed the shift by 13 to 26 units; it now draws it exactly.
+  set.seed(4)
+  sim <- generateStructuredBatchData(
+    n_per_batch = 60, P = 2, batch_info = sp_batch_info,
+    batch_info_effect_sd = c(operator = 1.5, machine = 0.2, buffer_age = 0.5),
+    batch_shift_sd = 0.2, K = 3, class_mean_sd = 4, frac_known = 0.3
+  )
+  fit <- runBatchMix(sim$data, 300, 10, sim$batch_vec, "MVN",
+    initial_labels = sim$labels, fixed = sim$fixed, K_max = 3,
+    shift_sd_prior_scale = 0.5, verbose = FALSE
+  )
+  pc <- processMCMCChain(fit, 150)
+  X_new <- sim$data[sim$batch_vec == 2, ] + 1.5
+  pr <- predictNewBatch(pc, sim$data, sim$batch_vec,
+    X_new = X_new, n_draws = 5, n_pred_iter = 8, pred_burn = 4
+  )
+  expect_lt(max(abs(pr$shift_est - (pc$shift_est[, 2] + 1.5))), 0.5)
 })

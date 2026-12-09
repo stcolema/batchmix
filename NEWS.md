@@ -8,9 +8,11 @@ explained most of the batch effect. There were two causes, and both predate the 
 * **Slow mixing of a non-identified offset.** The likelihood depends on `mu_k + m_b` only, so a common
   translation of the class means against the batch shifts is located by the priors alone. The one-at-a-time
   updates explore it very slowly: on three simulated datasets, an effective sample size of 2 to 5 in 500 saved
-  draws for a class mean and a shift, and 2 to 79 for `lambda_2`. `batchmixControl(translate_locations = TRUE)` adds an exact Gibbs draw of that translation each
-  sweep (Liu & Sabatti, 2000, Biometrika 87(2)). It leaves the posterior unchanged and has nothing to tune. It
-  is off by default only so that existing analyses reproduce exactly.
+  draws for a class mean and a shift, and 2 to 79 for `lambda_2`. `batchmixControl(translate_locations = TRUE)`,
+  now the default, adds an exact Gibbs draw of that translation each sweep (Liu & Sabatti, 2000, Biometrika
+  87(2)); with it the same effective sample sizes were 300 to 580. It leaves the posterior unchanged and has
+  nothing to tune, but it changes fixed-seed output: `translate_locations = FALSE` reproduces earlier fits.
+  Fits made before this change continue (`continueChain()`) without the move.
 * **A prior floor on the shift scale.** The default `lambda_2 ~ InvGamma(3, 1)` gives `P(lambda < 0.2)` of
   about 5e-9. It is also scaled by `delta^2`, the marginal variance of `X`, which includes the separation
   between classes. So it rules out batch effects that are small relative to the data's spread.
@@ -32,8 +34,9 @@ explained most of the batch effect. There were two causes, and both predate the 
   * The design has seven training batches. With two or three, the scale of the prior will matter more.
   * See `structured_priors_review_20261209_1256.md` for the full review, and
     `structured_priors_audit_20261209_2002.md` for the independent audit that followed. The audit found that
-    `predictNewBatch(X_new = )` is wrong under the half-normal prior (the shift window is not adapted), and
-    that `batch_info` rows can be misaligned through non-automatic row names. Neither is fixed yet.
+    `predictNewBatch(X_new = )` was wrong under the half-normal prior: the fit never adapted the shift's
+    random-walk window, so prediction used the initial one. The new batch's shift is now drawn exactly from its
+    Gaussian conditional instead.
 * `rTruncNormPositive()` no longer loses precision in the far tail: it returns the excess over the bound
   rather than `mean + sd * z`, which could cancel to zero.
 * The Geweke drivers take the new options. `geweke_sep.cpp` had gone stale (it used the removed `mu_0` and

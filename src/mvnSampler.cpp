@@ -361,6 +361,27 @@ void mvnSampler::sampleShiftsCollapsed() {
   }
 }
 
+void mvnSampler::sampleShiftExact(arma::uword b) {
+  arma::cube H;
+  arma::mat h;
+  shiftLikelihoodTerms(H, h);
+  // m_b | rest ~ N(A^-1 g, A^-1), A = H_b + tau I, g = h_b + tau m0_b.
+  double tau = batch_shift_prior_precision;
+  arma::mat A = arma::symmatu(H.slice(b));
+  A.diag() += tau;
+  arma::mat L = arma::chol(A, "lower");
+  arma::vec g = h.col(b) + tau * m_prior_mean.col(b);
+  arma::vec mean_b = arma::solve(arma::trimatu(L.t()), arma::solve(arma::trimatl(L), g));
+  m.col(b) = mean_b + arma::solve(arma::trimatu(L.t()), arma::randn<arma::vec>(P));
+  m_count(b)++;
+  for(arma::uword k = 0; k < K; k++) {
+    mean_sum.col(k * B + b) = mu.col(k) + m.col(b);
+    if(include_interaction) {
+      mean_sum.col(k * B + b) += gamma.slice(b).col(k);
+    }
+  }
+}
+
 void mvnSampler::translateLocations() {
   // Log density of c: -sum_b ||m_b + c - m0_b||^2 / (2 s^2)
   //   - sum_k kappa (mu_k - c - xi)' Sigma_k^-1 (mu_k - c - xi) / 2,
@@ -1102,6 +1123,8 @@ void mvnSampler::metropolisStep() {
   batchScaleMetropolis();
   if(shift_sd_prior_scale > 0.0 && !predict_mode) {
     sampleShiftsCollapsed();
+  } else if(shift_sd_prior_scale > 0.0) {
+    sampleShiftExact(predict_batch);
   } else {
     batchShiftMetorpolis();
   }

@@ -6,7 +6,9 @@
 # mvnPredictiveMixed). Each scenario with fixed_semi exercises both branches
 # of updateAllocation() (fixed and unfixed items) in one run; the MVN
 # scenario is additionally run fully unsupervised (fixed_none) to pin the
-# fixed = all-zero path end to end.
+# fixed = all-zero path end to end. The translation move is turned off, so
+# these also check that doing so reproduces fits from before it became the
+# default.
 
 test_that("MVN: unsupervised (fixed = all zero)", {
   d <- make_characterization_data()
@@ -14,7 +16,7 @@ test_that("MVN: unsupervised (fixed = all zero)", {
   set.seed(1001)
   out <- batchSemiSupervisedMixtureModel(
     d$X, n_iter = 40, thin = 5, d$labels, d$fixed_none, d$batch_vec, type = "MVN",
-    K_max = d$K, verbose = FALSE
+    K_max = d$K, verbose = FALSE, control = batchmixControl(translate_locations = FALSE)
   )
 
   expect_identical(out$Semisupervised, FALSE)
@@ -27,7 +29,7 @@ test_that("MVN: semi-supervised", {
   set.seed(1002)
   out <- batchSemiSupervisedMixtureModel(
     d$X, n_iter = 40, thin = 5, d$labels, d$fixed_semi, d$batch_vec, type = "MVN",
-    K_max = d$K, verbose = FALSE
+    K_max = d$K, verbose = FALSE, control = batchmixControl(translate_locations = FALSE)
   )
 
   expect_identical(out$Semisupervised, TRUE)
@@ -40,7 +42,7 @@ test_that("MVT: semi-supervised", {
   set.seed(2001)
   out <- batchSemiSupervisedMixtureModel(
     d$X, n_iter = 40, thin = 5, d$labels, d$fixed_semi, d$batch_vec, type = "MVT",
-    K_max = d$K, verbose = FALSE
+    K_max = d$K, verbose = FALSE, control = batchmixControl(translate_locations = FALSE)
   )
 
   expect_matches_golden(out, "mvt-semisupervised")
@@ -52,7 +54,7 @@ test_that("MVN_LKJ (separation-strategy): semi-supervised", {
   set.seed(3001)
   out <- batchSemiSupervisedMixtureModel(
     d$X, n_iter = 40, thin = 5, d$labels, d$fixed_semi, d$batch_vec, type = "MVN_LKJ",
-    K_max = d$K, verbose = FALSE
+    K_max = d$K, verbose = FALSE, control = batchmixControl(translate_locations = FALSE)
   )
 
   expect_matches_golden(out, "mvn-lkj-semisupervised")
@@ -64,7 +66,7 @@ test_that("MVN_MIXED: semi-supervised", {
   set.seed(4001)
   out <- batchSemiSupervisedMixtureModel(
     d$X, n_iter = 40, thin = 5, d$labels, d$fixed_semi, d$batch_vec, type = "MVN_MIXED",
-    K_max = d$K, verbose = FALSE,
+    K_max = d$K, verbose = FALSE, control = batchmixControl(translate_locations = FALSE),
     column_type = d$column_type, censor_code = d$censor_code
   )
 

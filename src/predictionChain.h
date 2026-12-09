@@ -35,7 +35,7 @@ struct PredictionInputs {
   // Prior centre of the new batch's shift for each draw (P x n_draws): zero
   // unless the model has batch-level covariates (see mvnSampler.h).
   arma::mat shift_prior_mean_new;
-  double m_scale;
+  double m_scale, shift_sd_prior_scale;
   arma::vec lambda_2_draws;
   bool sample_m_scale;
   double rho, theta;
@@ -79,6 +79,8 @@ struct PredictionInputs {
       Rcpp::as<arma::mat>(a["shift_prior_mean_new"]) :
       arma::zeros<arma::mat>(Rcpp::as<arma::mat>(a["shift_new_init"]).n_rows, Rcpp::as<arma::mat>(a["shift_new_init"]).n_cols)),
     m_scale(Rcpp::as<double>(a["m_scale"])),
+    shift_sd_prior_scale(a.containsElementNamed("shift_sd_prior_scale") ?
+      Rcpp::as<double>(a["shift_sd_prior_scale"]) : 0.0),
     lambda_2_draws(Rcpp::as<arma::vec>(a["lambda_2_draws"])),
     sample_m_scale(Rcpp::as<bool>(a["sample_m_scale"])),
     rho(Rcpp::as<double>(a["rho"])),
@@ -193,6 +195,10 @@ Rcpp::List runPrediction(SamplerT& s, Extras& extras, const PredictionInputs& in
   s.sampleFromPriors();
   s.predict_mode = true;
   s.predict_batch = predict_batch;
+  // Under the half-normal shift-scale prior the fit drew the shifts exactly
+  // and never adapted m_proposal_window, so the new batch's shift is drawn
+  // exactly too (mvnSampler::sampleShiftExact()).
+  s.shift_sd_prior_scale = in.shift_sd_prior_scale;
 
   arma::uword n_pred_saved = 0;
   for (arma::uword sweep = 1; sweep <= in.n_pred_iter; sweep++) {

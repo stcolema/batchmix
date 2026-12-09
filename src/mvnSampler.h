@@ -231,6 +231,10 @@ public:
   // not Gaussian, refuses.
   virtual void shiftLikelihoodTerms(arma::cube& H, arma::mat& h);
   void sampleShiftsCollapsed();
+  // Exact draw of one batch's shift from its Gaussian conditional, lambda_2
+  // held fixed. Used for the new batch in prediction under the half-normal
+  // prior, where the fit never adapted a random-walk window for the shifts.
+  void sampleShiftExact(arma::uword b);
 
   // Translation move (opt-in; translate_locations). The likelihood depends
   // on mu_k and m_b only through mu_k + m_b, so (mu_k - c, m_b + c) leaves
