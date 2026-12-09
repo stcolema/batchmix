@@ -99,6 +99,8 @@ _fixed) {
   // Set the size of the objects to hold the batch specific parameters
   m.set_size(P, B);
   m.zeros();
+  m_prior_mean.set_size(P, B);
+  m_prior_mean.fill(batch_shift_prior_mean);
   
   // We are assuming a diagonal structure in the batch scale
   S.set_size(P, B);
@@ -172,7 +174,7 @@ void mvnSampler::sampleCovPrior() {
 
 void mvnSampler::sampleMuPrior() {
   for(uword k = 0; k < K; k++){
-    mu.col(k) = mvnrnd(xi, (1.0/kappa) * cov.slice(k), 1);
+    mu.col(k) = mvnrnd(classPriorMean(k), (1.0/classKappa(k)) * cov.slice(k), 1);
   }
 };
 
@@ -195,7 +197,7 @@ void mvnSampler::sampleMPrior() {
   double batch_shift_prior_sd = std::sqrt(1.0 / batch_shift_prior_precision);
   for(uword b = 0; b < B; b++){
     for(uword p = 0; p < P; p++){
-      m(p, b) = randn<double>() * batch_shift_prior_sd + batch_shift_prior_mean;
+      m(p, b) = randn<double>() * batch_shift_prior_sd + m_prior_mean(p, b);
     }
   }
 };
@@ -205,8 +207,14 @@ void mvnSampler::sampleFromPriors() {
     sampleMScalePrior();
   }
   sampleCovPrior();
+  if(use_class_hierarchy) {
+    sampleClassHierarchyPrior();
+  }
   sampleMuPrior();
   sampleSPrior();
+  if(use_batch_info) {
+    sampleBatchInfoPrior();
+  }
   sampleMPrior();
   if(include_interaction) {
     sampleGammaPrior();
@@ -221,7 +229,9 @@ void mvnSampler::sampleMScalePrior() {
 void mvnSampler::sampleMScalePosterior() {
   double a_pos = 0.0, b_pos = 0.0;
   a_pos = a + 0.5 * P * B;
-  b_pos = accu(pow(m, 2.0)) / (2.0 * delta_2) + b;
+  // The shifts' deviations from their prior centre (all zero centres
+  // unless batch covariates are used).
+  b_pos = accu(pow(m - m_prior_mean, 2.0)) / (2.0 * delta_2) + b;
   lambda_2 = rInvGamma(a_pos, b_pos);
   batch_shift_prior_precision = 1.0 / (delta_2 * lambda_2);
 }
@@ -401,7 +411,7 @@ double mvnSampler::mLogKernel(arma::uword b, arma::vec m_b, arma::mat mean_sum) 
   );
   
   for(uword p = 0; p < P; p++) {
-    score += -0.5 * (batch_shift_prior_precision * std::pow(m_b(p) - batch_shift_prior_mean, 2.0) );
+    score += -0.5 * (batch_shift_prior_precision * std::pow(m_b(p) - m_prior_mean(p, b), 2.0) );
   }
 
   return score;
@@ -449,7 +459,8 @@ double mvnSampler::muLogKernel(arma::uword k, arma::vec mu_k, arma::mat mean_sum
     cov_comb_inv.slices(k * B + B_inds)
   );
   
-  score += -0.5 * as_scalar(kappa * ((mu_k - xi).t() *  cov_inv.slice(k) * (mu_k - xi)));
+  vec centre = classPriorMean(k);
+  score += -0.5 * as_scalar(classKappa(k) * ((mu_k - centre).t() *  cov_inv.slice(k) * (mu_k - centre)));
   
   return score;
 };
@@ -473,7 +484,8 @@ double mvnSampler::covLogKernel(arma::uword k,
     cov_comb_inv
   );
   
-  score += -0.5 * ( as_scalar((nu + P + 2) * cov_log_det + kappa * ((mu.col(k) - xi).t() * cov_inv * (mu.col(k) - xi)) + trace(scale * cov_inv)) );
+  vec centre = classPriorMean(k);
+  score += -0.5 * ( as_scalar((nu + P + 2) * cov_log_det + classKappa(k) * ((mu.col(k) - centre).t() * cov_inv * (mu.col(k) - centre)) + trace(scale * cov_inv)) );
   
   return score;
 };
@@ -777,7 +789,7 @@ void mvnSampler::clusterMeanMetropolis() {
   
   for(arma::uword k = 0; k < K ; k++) {
     if(N_k(k) == 0){
-      mu_proposed = arma::mvnrnd(xi, (1.0/kappa) * cov.slice(k), 1);
+      mu_proposed = arma::mvnrnd(classPriorMean(k), (1.0/classKappa(k)) * cov.slice(k), 1);
       for(arma::uword b = 0; b < B; b++) {
         proposed_mean_sum.col(b) = mu_proposed + m.col(b);
         if(include_interaction) {
@@ -918,7 +930,13 @@ void mvnSampler::metropolisStep() {
     // (see updateClusterCovariance() in mvnSampler.h)
     updateClusterCovariance();
     clusterMeanMetropolis();
+    if(use_class_hierarchy) {
+      updateClassHierarchy();
+    }
 
+    if(use_batch_info) {
+      updateBatchInfo();
+    }
     if(sample_m_scale) {
       sampleMScalePosterior();
     }
@@ -936,3 +954,244 @@ void mvnSampler::metropolisStep() {
     sampleTauInteractionPosterior();
   }
 };
+
+// =============================================================================
+// Batch-level covariates (opt-in; see mvnSampler.h for the model).
+
+void mvnSampler::initialiseBatchInfo(
+  const arma::mat& Z,
+  const arma::uvec& group,
+  bool sample_scale,
+  double scale_prior_sd
+) {
+  use_batch_info = Z.n_cols > 0;
+  if(!use_batch_info) {
+    return;
+  }
+  if(Z.n_rows != B) {
+    Rcpp::stop("batch_info: the design matrix must have one row per batch.");
+  }
+  if(group.n_elem != Z.n_cols) {
+    Rcpp::stop("batch_info: one group index is needed per design column.");
+  }
+  if(!(scale_prior_sd > 0.0)) {
+    Rcpp::stop("batch_info_scale must be positive.");
+  }
+  arma::uword G = arma::max(group) + 1;
+  batch_info_Z = Z;
+  batch_info_group = group;
+  sample_batch_info_scale = sample_scale;
+  batch_info_scale_prior_sd = scale_prior_sd;
+  // When the scales are not sampled they stay at this value.
+  batch_info_scale = arma::vec(G).fill(scale_prior_sd);
+  batch_info_coef = arma::zeros<arma::mat>(P, Z.n_cols);
+  updateBatchShiftPriorMean();
+}
+
+void mvnSampler::updateBatchShiftPriorMean() {
+  m_prior_mean = batch_info_coef * batch_info_Z.t();
+}
+
+void mvnSampler::sampleBatchInfoPrior() {
+  if(sample_batch_info_scale) {
+    for(arma::uword g = 0; g < batch_info_scale.n_elem; g++) {
+      batch_info_scale(g) = std::abs(arma::randn<double>()) * batch_info_scale_prior_sd;
+    }
+  }
+  double delta = std::sqrt(delta_2);
+  for(arma::uword j = 0; j < batch_info_Z.n_cols; j++) {
+    double sd_j = delta * batch_info_scale(batch_info_group(j));
+    for(arma::uword p = 0; p < P; p++) {
+      batch_info_coef(p, j) = arma::randn<double>() * sd_j;
+    }
+  }
+  updateBatchShiftPriorMean();
+}
+
+void mvnSampler::updateBatchInfo() {
+  const arma::mat& Z = batch_info_Z;
+  arma::uword J = Z.n_cols, G = batch_info_scale.n_elem;
+  double resid_var = delta_2 * lambda_2, s2 = std::pow(batch_info_scale_prior_sd, 2.0);
+
+  // alpha | m, lambda_2, tau: the features are independent a priori and
+  // share the design, so one J x J posterior precision serves them all.
+  arma::vec prior_prec(J);
+  for(arma::uword j = 0; j < J; j++) {
+    prior_prec(j) = 1.0 / (delta_2 * std::pow(batch_info_scale(batch_info_group(j)), 2.0));
+  }
+  arma::mat Q = Z.t() * Z / resid_var + arma::diagmat(prior_prec);
+  arma::mat U;
+  if(!arma::chol(U, Q)) {
+    Rcpp::stop("batch_info: the posterior precision of the covariate effects is not positive definite.");
+  }
+  arma::mat rhs = Z.t() * m.t() / resid_var; // J x P
+  arma::mat post_mean = arma::solve(arma::trimatu(U), arma::solve(arma::trimatl(U.t()), rhs));
+  arma::mat coef_t = post_mean + arma::solve(arma::trimatu(U), arma::randn<arma::mat>(J, P));
+  batch_info_coef = coef_t.t();
+
+  if(sample_batch_info_scale) {
+    for(arma::uword g = 0; g < G; g++) {
+      arma::uvec cols = arma::find(batch_info_group == g);
+      double n = (double) (P * cols.n_elem);
+
+      // Centred: tau_g | alpha, on u = log(tau_g).
+      double ss = arma::accu(arma::square(batch_info_coef.cols(cols))) / delta_2;
+      auto log_f = [&](double u) {
+        double t2 = std::exp(2.0 * u);
+        return -n * u - ss / (2.0 * t2) - t2 / (2.0 * s2) + u;
+      };
+      double u_new = sliceSample(std::log(batch_info_scale(g)), log_f, 1.0);
+      batch_info_scale(g) = std::exp(u_new);
+
+      // Non-centred: tau_g | alpha_g / tau_g, m. The shifts are Gaussian in
+      // tau_g given the standardised effects, so with the half-normal prior
+      // the conditional is a normal truncated to (0, Inf).
+      arma::mat a_tilde = batch_info_coef.cols(cols) / batch_info_scale(g);
+      arma::mat D = a_tilde * Z.cols(cols).t(); // P x B
+      arma::mat R0 = m - (batch_info_coef * Z.t() - batch_info_coef.cols(cols) * Z.cols(cols).t());
+      double prec = arma::accu(D % D) / resid_var + 1.0 / s2;
+      double mean = (arma::accu(R0 % D) / resid_var) / prec;
+      double tau_new = rTruncNormPositive(mean, 1.0 / std::sqrt(prec));
+      batch_info_scale(g) = tau_new;
+      batch_info_coef.cols(cols) = a_tilde * tau_new;
+    }
+  }
+  updateBatchShiftPriorMean();
+}
+
+// =============================================================================
+// Class hierarchy (opt-in; see mvnSampler.h for the model).
+
+void mvnSampler::initialiseClassHierarchy(
+  const arma::mat& A,
+  bool sample_kappa,
+  double kappa_init,
+  double kappa_shape,
+  double kappa_rate,
+  bool sample_node_scale,
+  double node_scale,
+  bool share_scales
+) {
+  use_class_hierarchy = A.n_cols > 0;
+  use_scale_hierarchy = use_class_hierarchy && share_scales;
+  if(!use_class_hierarchy) {
+    return;
+  }
+  if(A.n_rows != K) {
+    Rcpp::stop("class_hierarchy must have one row per component (K_max).");
+  }
+  if(!(kappa_init > 0.0) || !(kappa_shape > 0.0) || !(kappa_rate > 0.0) || !(node_scale > 0.0)) {
+    Rcpp::stop("class hierarchy: the dispersion and node-scale settings must be positive.");
+  }
+  hierarchy_A = A;
+  hierarchy_has_parent = arma::conv_to<arma::uvec>::from(arma::sum(A, 1) > 0);
+  sample_hierarchy_kappa = sample_kappa;
+  hierarchy_kappa = kappa_init;
+  hierarchy_kappa_shape = kappa_shape;
+  hierarchy_kappa_rate = kappa_rate;
+  sample_hierarchy_node_scale = sample_node_scale;
+  hierarchy_node_scale_prior_sd = node_scale;
+  hierarchy_node_scale = node_scale;
+
+  // Per-feature variance of the data: the scale of the node effects.
+  arma::mat X_imputed = imputeColumnMeans(X_raw);
+  hierarchy_feature_var = arma::var(X_imputed, 0, 0).t();
+  hierarchy_feature_var.elem(arma::find(hierarchy_feature_var <= 0.0)).fill(1.0);
+
+  hierarchy_node = arma::zeros<arma::mat>(P, A.n_cols);
+  if(use_scale_hierarchy) {
+    hierarchy_scale_node = arma::zeros<arma::mat>(P, A.n_cols);
+  }
+  kappa_k = arma::vec(K);
+  for(arma::uword k = 0; k < K; k++) {
+    kappa_k(k) = hierarchy_has_parent(k) ? hierarchy_kappa : kappa;
+  }
+  updateClassPriorMean();
+}
+
+void mvnSampler::updateClassPriorMean() {
+  mu_prior_mean = hierarchy_node * hierarchy_A.t();
+  mu_prior_mean.each_col() += xi;
+  for(arma::uword k = 0; k < K; k++) {
+    kappa_k(k) = hierarchy_has_parent(k) ? hierarchy_kappa : kappa;
+  }
+}
+
+void mvnSampler::sampleClassHierarchyPrior() {
+  if(sample_hierarchy_kappa) {
+    hierarchy_kappa = arma::randg<double>(arma::distr_param(hierarchy_kappa_shape, 1.0 / hierarchy_kappa_rate));
+  }
+  if(sample_hierarchy_node_scale) {
+    hierarchy_node_scale = std::abs(arma::randn<double>()) * hierarchy_node_scale_prior_sd;
+  }
+  arma::vec node_sd = hierarchy_node_scale * arma::sqrt(hierarchy_feature_var);
+  for(arma::uword j = 0; j < hierarchy_A.n_cols; j++) {
+    hierarchy_node.col(j) = node_sd % arma::randn<arma::vec>(P);
+  }
+  updateClassPriorMean();
+}
+
+void mvnSampler::updateClassHierarchy() {
+  arma::uword J = hierarchy_A.n_cols, PJ = P * J;
+
+  // nu | mu, cov, kappa_k, omega. With vec(nu) stacking the node effects
+  // (feature fastest), class k contributes kappa_k (a_k a_k') (x) cov_k^-1
+  // to the precision and kappa_k a_k (x) cov_k^-1 (mu_k - xi) to the linear
+  // term; classes without an ancestor have a_k = 0 and contribute nothing.
+  arma::mat Q = arma::zeros<arma::mat>(PJ, PJ);
+  arma::vec lin = arma::zeros<arma::vec>(PJ);
+  for(arma::uword k = 0; k < K; k++) {
+    if(!hierarchy_has_parent(k)) {
+      continue;
+    }
+    arma::rowvec a_k = hierarchy_A.row(k);
+    arma::mat prec_k = kappa_k(k) * cov_inv.slice(k);
+    Q += arma::kron(a_k.t() * a_k, prec_k);
+    lin += arma::kron(a_k.t(), prec_k * (mu.col(k) - xi));
+  }
+  arma::vec prior_prec = arma::repmat(
+    1.0 / (std::pow(hierarchy_node_scale, 2.0) * hierarchy_feature_var), J, 1
+  );
+  Q.diag() += prior_prec;
+  arma::mat U;
+  if(!arma::chol(U, arma::symmatu(Q))) {
+    Rcpp::stop("class hierarchy: the posterior precision of the node effects is not positive definite.");
+  }
+  arma::vec post_mean = arma::solve(arma::trimatu(U), arma::solve(arma::trimatl(U.t()), lin));
+  arma::vec draw = post_mean + arma::solve(arma::trimatu(U), arma::randn<arma::vec>(PJ));
+  hierarchy_node = arma::reshape(draw, P, J);
+  updateClassPriorMean();
+
+  // kappa_h | mu, nu, cov: Gamma, from the classes under a node.
+  if(sample_hierarchy_kappa) {
+    double n_h = 0.0, quad = 0.0;
+    for(arma::uword k = 0; k < K; k++) {
+      if(!hierarchy_has_parent(k)) {
+        continue;
+      }
+      arma::vec d = mu.col(k) - mu_prior_mean.col(k);
+      quad += arma::as_scalar(d.t() * cov_inv.slice(k) * d);
+      n_h += 1.0;
+    }
+    hierarchy_kappa = arma::randg<double>(arma::distr_param(
+      hierarchy_kappa_shape + 0.5 * n_h * P,
+      1.0 / (hierarchy_kappa_rate + 0.5 * quad)
+    ));
+    updateClassPriorMean();
+  }
+
+  // omega | nu, on log(omega), under the half-normal prior.
+  if(sample_hierarchy_node_scale) {
+    double n = (double) PJ;
+    double ss = 0.0;
+    for(arma::uword j = 0; j < J; j++) {
+      ss += arma::accu(arma::square(hierarchy_node.col(j)) / hierarchy_feature_var);
+    }
+    double s2 = std::pow(hierarchy_node_scale_prior_sd, 2.0);
+    auto log_f = [&](double u) {
+      double t2 = std::exp(2.0 * u);
+      return -n * u - ss / (2.0 * t2) - t2 / (2.0 * s2) + u;
+    };
+    hierarchy_node_scale = std::exp(sliceSample(std::log(hierarchy_node_scale), log_f, 1.0));
+  }
+}

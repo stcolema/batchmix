@@ -117,6 +117,117 @@ public:
 
   arma::uvec mu_count, cov_count, m_count, S_count;
   arma::vec xi, cov_log_det;
+
+  // Centre of each batch shift's prior, m_{p,b} ~ N(m_prior_mean(p, b),
+  // delta_2 * lambda_2). Every entry is batch_shift_prior_mean (0) unless
+  // batch-level covariates are used (see below), so without them the
+  // model, and every random draw, is unchanged.
+  arma::mat m_prior_mean;
+
+  // ===========================================================================
+  // Batch-level covariates (opt-in; use_batch_info). Batches that share a
+  // processing condition (operator, instrument, reagent lot) or have similar
+  // values of a continuous covariate (buffer age) are expected to have
+  // similar shifts. The shift prior's centre becomes a regression on the
+  // batch design matrix Z (B x J, built and centred in R; see
+  // .prepareBatchInfo()):
+  //
+  //   m_{p,b} = sum_j Z(b, j) alpha(p, j) + e_{p,b},  e ~ N(0, delta_2 lambda_2)
+  //   alpha(p, j) ~ N(0, delta_2 tau_{g(j)}^2),  tau_g ~ HalfNormal(0, s^2)
+  //
+  // Each covariate g (a factor's centred one-hot columns, or a standardised
+  // numeric column) has one scale tau_g, shared across the P features: with
+  // few levels a per-feature variance would not be estimable. This is the
+  // multilevel model with group-level predictors (Gelman & Hill, 2007,
+  // ch. 12-13) and the variance-component view of Gelman (2005, Ann.
+  // Statist. 33(1)); the half-normal prior on the scale follows Gelman
+  // (2006, Bayesian Analysis 1(3)). The residual e_{p,b} is kept, so causes
+  // missing from Z still have somewhere to go.
+  //
+  // Updates (updateBatchInfo()): alpha | m is a conjugate Gaussian
+  // regression per feature; each tau_g is then moved twice, by a slice
+  // sampler given alpha (centred) and by an exact truncated-normal draw
+  // given alpha / tau_g and m (non-centred), so that neither a strongly nor
+  // a weakly informed tau_g stalls (the interweaving of Yu & Meng, 2011,
+  // J. Comput. Graph. Statist. 20(3); Papaspiliopoulos, Roberts & Skold,
+  // 2007, Statist. Sci. 22(1)).
+  bool use_batch_info = false, sample_batch_info_scale = true;
+  arma::mat batch_info_Z, batch_info_coef;
+  arma::uvec batch_info_group;
+  arma::vec batch_info_scale;
+  double batch_info_scale_prior_sd = 0.5;
+  void initialiseBatchInfo(
+    const arma::mat& Z,
+    const arma::uvec& group,
+    bool sample_scale,
+    double scale_prior_sd
+  );
+  void updateBatchShiftPriorMean();
+  void sampleBatchInfoPrior();
+  void updateBatchInfo();
+
+  // ===========================================================================
+  // Class hierarchy (opt-in; use_class_hierarchy). Known relationships
+  // between classes (e.g. cell types of one lineage) let related classes
+  // share information about their means. With A the K x J membership matrix
+  // (A(k, j) = 1 if class k descends from internal node j, ancestors
+  // included):
+  //
+  //   mu_k | cov_k ~ N(xi + nu a_k, cov_k / kappa_k)
+  //   nu_{p,j} ~ N(0, omega^2 g_p),  omega ~ HalfNormal(0, s_omega^2)
+  //   kappa_k = kappa (the user's) if class k has no ancestor node, else
+  //   kappa_h ~ Gamma(shape_h, rate_h)
+  //
+  // where a_k is row k of A and g_p the variance of feature p (the same
+  // empirical-Bayes scale as delta_2). A class with no ancestor keeps the
+  // original diffuse prior; a class under a node is centred on its
+  // lineage's location, nu, with a dispersion kappa_h learnt from how far
+  // the classes sit from their nodes in units of their own covariance.
+  // Conditional on nu and kappa_h this is the original conjugate prior with
+  // a class-specific centre and precision multiplier, so every existing
+  // update of mu and cov is unchanged apart from reading those two
+  // quantities (classPriorMean(), classKappa()); without a hierarchy they
+  // are xi and kappa, and no extra random numbers are drawn.
+  //
+  // Updates (updateClassHierarchy()): nu | mu, cov is Gaussian (P*J
+  // dimensions), kappa_h | mu, nu, cov is Gamma, and omega | nu is slice
+  // sampled.
+  bool use_class_hierarchy = false, sample_hierarchy_kappa = true,
+    sample_hierarchy_node_scale = true;
+  arma::mat hierarchy_A, hierarchy_node, mu_prior_mean;
+  arma::vec kappa_k, hierarchy_feature_var;
+  arma::uvec hierarchy_has_parent;
+  double hierarchy_kappa = 1.0, hierarchy_kappa_shape = 1.0,
+    hierarchy_kappa_rate = 1.0, hierarchy_node_scale = 1.0,
+    hierarchy_node_scale_prior_sd = 1.0;
+  // Sharing of the marginal standard deviations along the hierarchy (opt-in
+  // on top of it; MVN_LKJ and MVN_MIXED only, which parameterise the
+  // covariance through them - see mvnSamplerSeparationStrategy.h). Held
+  // here so that the chain driver can store and restore it for every type.
+  bool use_scale_hierarchy = false;
+  arma::mat hierarchy_scale_node;
+  double hierarchy_scale_sd = 1.0, hierarchy_scale_node_sd = 1.0,
+    hierarchy_scale_prior_sd = 1.0;
+
+  arma::vec classPriorMean(arma::uword k) const {
+    return use_class_hierarchy ? arma::vec(mu_prior_mean.col(k)) : xi;
+  }
+  double classKappa(arma::uword k) const {
+    return use_class_hierarchy ? kappa_k(k) : kappa;
+  }
+  void initialiseClassHierarchy(
+    const arma::mat& A,
+    bool sample_kappa,
+    double kappa_init,
+    double kappa_shape,
+    double kappa_rate,
+    bool sample_node_scale,
+    double node_scale,
+    bool share_scales = false
+  );
+  void updateClassPriorMean();
+  void sampleClassHierarchyPrior();
+  void updateClassHierarchy();
   arma::mat scale, mu, m, S, cov_comb_log_det, mean_sum, Y;
   arma::cube cov, cov_inv, cov_comb, cov_comb_inv;
   

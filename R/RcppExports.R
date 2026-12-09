@@ -675,6 +675,31 @@ gpWeightChainData <- function(labels, batch_vec, K, B, n_iter, coords, kernel_ty
     .Call('_batchmix_gpWeightChainData', PACKAGE = 'batchmix', labels, batch_vec, K, B, n_iter, coords, kernel_type, tau2, length_scale, level_sd, eta_pw, use_ess, sample_hyperparameters, hyper_pw, ess_split_level, tau_pc_rate, use_pg)
 }
 
+#' @title Prior-only chain with batch covariates and a class hierarchy (internal)
+#' @description Runs the MVN or MVN_LKJ sweep, including the batch-covariate
+#' and class-hierarchy updates, with the data likelihood switched off, so
+#' that the joint stationary law of every parameter is the prior (see the
+#' header of this file). Labels are held fixed.
+#' @param X Data matrix (only its dimensions and empirical-Bayes scales
+#' matter).
+#' @param K,B Number of clusters and batches.
+#' @param labels,batch_vec 0-indexed cluster and batch labels of the rows.
+#' @param n_iter,thin Sweeps, and the interval at which they are recorded.
+#' @param lkj Use the MVN_LKJ sampler rather than the MVN one.
+#' @param Z,group Batch design (B x J) and 0-indexed covariate of each column;
+#' a zero-column Z switches batch covariates off.
+#' @param batch_info_scale Scale of the half-normal prior on each covariate's
+#' scale.
+#' @param A Class membership matrix (K x J); zero columns switch the
+#' hierarchy off.
+#' @param share_scales Share the marginal standard deviations (MVN_LKJ).
+#' @param m_scale The (fixed) batch-shift prior scale lambda^2.
+#' @return A list of traces and the fixed scales needed to standardise them.
+#' @keywords internal
+priorOnlyStructuredChain <- function(X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, A, share_scales, m_scale) {
+    .Call('_batchmix_priorOnlyStructuredChain', PACKAGE = 'batchmix', X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, A, share_scales, m_scale)
+}
+
 #' @title Sample semi-supervised MVN Mixture model
 #' @description Performs MCMC sampling for a mixture model.
 #' @param X The data matrix to perform clustering upon (items to cluster in

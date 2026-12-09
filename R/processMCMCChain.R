@@ -173,6 +173,22 @@ processMCMCChain <- function(mcmc_output, burn, point_estimate_method = "median"
   # Batch x cluster interaction term and GP-correlated batch weights (if
   # requested when the chain was run) need the same burn-in applied as
   # every other sampled quantity above.
+  if (!is.null(mcmc_output$batch_info_coef)) {
+    new_output$batch_info_coef <- mcmc_output$batch_info_coef[, , keep_indices, drop = FALSE]
+    new_output$batch_info_scale <- mcmc_output$batch_info_scale[, keep_indices, drop = FALSE]
+  }
+
+  if (!is.null(mcmc_output$hierarchy_node)) {
+    new_output$hierarchy_node <- mcmc_output$hierarchy_node[, , keep_indices, drop = FALSE]
+    new_output$hierarchy_kappa <- as.numeric(mcmc_output$hierarchy_kappa)[keep_indices]
+    new_output$hierarchy_node_scale <- as.numeric(mcmc_output$hierarchy_node_scale)[keep_indices]
+  }
+  if (!is.null(mcmc_output$hierarchy_scale_node)) {
+    new_output$hierarchy_scale_node <- mcmc_output$hierarchy_scale_node[, , keep_indices, drop = FALSE]
+    new_output$hierarchy_scale_sd <- as.numeric(mcmc_output$hierarchy_scale_sd)[keep_indices]
+    new_output$hierarchy_scale_node_sd <- as.numeric(mcmc_output$hierarchy_scale_node_sd)[keep_indices]
+  }
+
   interaction_used <- isTRUE(mcmc_output$include_interaction)
   if (interaction_used) {
     new_output$gamma <- mcmc_output$gamma[, , keep_indices, drop = FALSE]

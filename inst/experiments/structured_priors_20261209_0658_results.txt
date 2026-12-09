@@ -1,0 +1,19 @@
+failed fits: 0 
+  signal use_info rmse coverage width
+1  FALSE    FALSE 1.31    0.917  5.02
+2   TRUE    FALSE 1.93    0.931  6.56
+3  FALSE     TRUE 1.48    0.950  5.90
+4   TRUE     TRUE 1.23    0.992  6.22
+Paired RMSE difference (with - without batch_info), mean and sd over datasets:
+  signal I(rmse.TRUE - rmse.FALSE).mean I(rmse.TRUE - rmse.FALSE).sd
+1  FALSE                          0.166                        0.582
+2   TRUE                         -0.697                        1.193
+failed fits: 0 
+    arm  rmse recall
+1  none 0.493  0.189
+2  true 0.482  0.175
+3 wrong 0.808  0.172
+Paired RMSE difference against no hierarchy, mean and sd over datasets:
+   true      sd   wrong      sd 
+-0.0109  0.2386  0.3150  0.5339 
+DONE

@@ -71,6 +71,21 @@ struct ChainSettings {
   bool sample_s_scale;
   double a_s, b_s, s_scale_proposal_window;
 
+  // Batch-level covariates for the batch-shift prior (see mvnSampler.h):
+  // a B x J centred design and the covariate (group) each column belongs
+  // to. An empty design switches the feature off.
+  arma::mat batch_info_Z;
+  arma::uvec batch_info_group;
+  bool sample_batch_info_scale;
+  double batch_info_scale;
+
+  // Class hierarchy for the class-mean prior (see mvnSampler.h): a K x J
+  // membership matrix; empty switches the feature off.
+  arma::mat class_hierarchy;
+  bool sample_hierarchy_kappa, sample_hierarchy_node_scale, hierarchy_share_scales;
+  double hierarchy_kappa, hierarchy_kappa_shape, hierarchy_kappa_rate,
+    hierarchy_node_scale;
+
   // Sampler state to resume from (see continueChain()); empty to start
   // from the defaults.
   Rcpp::List warm_start;
@@ -101,6 +116,18 @@ struct ChainSettings {
     a_s(Rcpp::as<double>(settings["a_s"])),
     b_s(Rcpp::as<double>(settings["b_s"])),
     s_scale_proposal_window(Rcpp::as<double>(settings["s_scale_proposal_window"])),
+    batch_info_Z(settings.containsElementNamed("batch_info_Z") ? Rcpp::as<arma::mat>(settings["batch_info_Z"]) : arma::mat()),
+    batch_info_group(settings.containsElementNamed("batch_info_group") ? Rcpp::as<arma::uvec>(settings["batch_info_group"]) : arma::uvec()),
+    sample_batch_info_scale(!settings.containsElementNamed("sample_batch_info_scale") || Rcpp::as<bool>(settings["sample_batch_info_scale"])),
+    batch_info_scale(settings.containsElementNamed("batch_info_scale") ? Rcpp::as<double>(settings["batch_info_scale"]) : 0.5),
+    class_hierarchy(settings.containsElementNamed("class_hierarchy") ? Rcpp::as<arma::mat>(settings["class_hierarchy"]) : arma::mat()),
+    sample_hierarchy_kappa(!settings.containsElementNamed("sample_hierarchy_kappa") || Rcpp::as<bool>(settings["sample_hierarchy_kappa"])),
+    sample_hierarchy_node_scale(!settings.containsElementNamed("sample_hierarchy_node_scale") || Rcpp::as<bool>(settings["sample_hierarchy_node_scale"])),
+    hierarchy_kappa(settings.containsElementNamed("hierarchy_kappa") ? Rcpp::as<double>(settings["hierarchy_kappa"]) : 1.0),
+    hierarchy_kappa_shape(settings.containsElementNamed("hierarchy_kappa_shape") ? Rcpp::as<double>(settings["hierarchy_kappa_shape"]) : 1.0),
+    hierarchy_kappa_rate(settings.containsElementNamed("hierarchy_kappa_rate") ? Rcpp::as<double>(settings["hierarchy_kappa_rate"]) : 1.0),
+    hierarchy_node_scale(settings.containsElementNamed("hierarchy_node_scale") ? Rcpp::as<double>(settings["hierarchy_node_scale"]) : 1.0),
+    hierarchy_share_scales(settings.containsElementNamed("hierarchy_share_scales") && Rcpp::as<bool>(settings["hierarchy_share_scales"])),
     warm_start(Rcpp::as<Rcpp::List>(settings["warm_start"])) {}
 };
 
@@ -266,6 +293,8 @@ Rcpp::List runSemisupervisedChain(
   // Split the diffuse level/slope out of the ellipse whenever ESS is on (a no-op for the Matern kernel).
   s.gp_ess_split_level = s.gp_use_ess;
   s.gp_tau_pc_rate = cs.weight_prior_type == 2 ? cs.gp_tau_pc_rate : 0.0;
+  s.initialiseBatchInfo(cs.batch_info_Z, cs.batch_info_group, cs.sample_batch_info_scale, cs.batch_info_scale);
+  const bool use_batch_info = s.use_batch_info;
 
   arma::umat class_record(n_saved, N, arma::fill::zeros);
 
@@ -297,6 +326,14 @@ Rcpp::List runSemisupervisedChain(
   // augmented every sweep (missing, censored or binary values), so it is
   // only stored then; cov_comb is not stored at all, it is rebuilt in R from
   // `covariance` and `batch_scale` (see .covCombFromDraws()).
+  // Batch-covariate effects and scales, stored only when that prior is used.
+  arma::cube batch_info_coef_saved;
+  arma::mat batch_info_scale_saved;
+  if(use_batch_info) {
+    batch_info_coef_saved.zeros(P, s.batch_info_Z.n_cols, n_saved);
+    batch_info_scale_saved.zeros(s.batch_info_scale.n_elem, n_saved);
+  }
+
   const bool save_latent = s.items_to_augment.n_elem > 0;
   arma::cube latent_data;
   if(save_latent) {
@@ -306,6 +343,24 @@ Rcpp::List runSemisupervisedChain(
   extras.allocate(n_saved, K);
 
   s.kappa = cs.kappa;
+  s.initialiseClassHierarchy(cs.class_hierarchy, cs.sample_hierarchy_kappa,
+    cs.hierarchy_kappa, cs.hierarchy_kappa_shape, cs.hierarchy_kappa_rate,
+    cs.sample_hierarchy_node_scale, cs.hierarchy_node_scale, cs.hierarchy_share_scales);
+  const bool use_class_hierarchy = s.use_class_hierarchy,
+    use_scale_hierarchy = s.use_scale_hierarchy;
+  arma::cube hierarchy_node_saved, hierarchy_scale_node_saved;
+  arma::vec hierarchy_kappa_saved, hierarchy_node_scale_saved,
+    hierarchy_scale_sd_saved, hierarchy_scale_node_sd_saved;
+  if(use_class_hierarchy) {
+    hierarchy_node_saved.zeros(P, s.hierarchy_A.n_cols, n_saved);
+    hierarchy_kappa_saved.zeros(n_saved);
+    hierarchy_node_scale_saved.zeros(n_saved);
+  }
+  if(use_scale_hierarchy) {
+    hierarchy_scale_node_saved.zeros(P, s.hierarchy_A.n_cols, n_saved);
+    hierarchy_scale_sd_saved.zeros(n_saved);
+    hierarchy_scale_node_sd_saved.zeros(n_saved);
+  }
   s.sampleFromPriors();
 
   if(init.mu_set) {
@@ -326,6 +381,54 @@ Rcpp::List runSemisupervisedChain(
   if(sample_m_scale && cs.warm_start.containsElementNamed("lambda_2")) {
     s.lambda_2 = Rcpp::as<double>(cs.warm_start["lambda_2"]);
     s.batch_shift_prior_precision = 1.0 / (s.delta_2 * s.lambda_2);
+  }
+  if(use_batch_info) {
+    if(cs.warm_start.containsElementNamed("batch_info_coef")) {
+      arma::mat coef_in = Rcpp::as<arma::mat>(cs.warm_start["batch_info_coef"]);
+      if(coef_in.n_rows != P || coef_in.n_cols != s.batch_info_Z.n_cols) {
+        Rcpp::stop("warm start: batch_info_coef must be P x J.");
+      }
+      s.batch_info_coef = coef_in;
+    }
+    if(cs.warm_start.containsElementNamed("batch_info_scale")) {
+      arma::vec scale_in = Rcpp::as<arma::vec>(cs.warm_start["batch_info_scale"]);
+      if(scale_in.n_elem != s.batch_info_scale.n_elem) {
+        Rcpp::stop("warm start: batch_info_scale must have one entry per covariate.");
+      }
+      s.batch_info_scale = scale_in;
+    }
+    s.updateBatchShiftPriorMean();
+  }
+  if(use_class_hierarchy) {
+    if(cs.warm_start.containsElementNamed("hierarchy_node")) {
+      arma::mat node_in = Rcpp::as<arma::mat>(cs.warm_start["hierarchy_node"]);
+      if(node_in.n_rows != P || node_in.n_cols != s.hierarchy_A.n_cols) {
+        Rcpp::stop("warm start: hierarchy_node must be P x J.");
+      }
+      s.hierarchy_node = node_in;
+    }
+    if(cs.warm_start.containsElementNamed("hierarchy_kappa")) {
+      s.hierarchy_kappa = Rcpp::as<double>(cs.warm_start["hierarchy_kappa"]);
+    }
+    if(cs.warm_start.containsElementNamed("hierarchy_node_scale")) {
+      s.hierarchy_node_scale = Rcpp::as<double>(cs.warm_start["hierarchy_node_scale"]);
+    }
+    if(use_scale_hierarchy) {
+      if(cs.warm_start.containsElementNamed("hierarchy_scale_node")) {
+        arma::mat node_in = Rcpp::as<arma::mat>(cs.warm_start["hierarchy_scale_node"]);
+        if(node_in.n_rows != P || node_in.n_cols != s.hierarchy_A.n_cols) {
+          Rcpp::stop("warm start: hierarchy_scale_node must be P x J.");
+        }
+        s.hierarchy_scale_node = node_in;
+      }
+      if(cs.warm_start.containsElementNamed("hierarchy_scale_sd")) {
+        s.hierarchy_scale_sd = Rcpp::as<double>(cs.warm_start["hierarchy_scale_sd"]);
+      }
+      if(cs.warm_start.containsElementNamed("hierarchy_scale_node_sd")) {
+        s.hierarchy_scale_node_sd = Rcpp::as<double>(cs.warm_start["hierarchy_scale_node_sd"]);
+      }
+    }
+    s.updateClassPriorMean();
   }
   s.matrixCombinations();
 
@@ -416,6 +519,21 @@ Rcpp::List runSemisupervisedChain(
       pp_tau2_saved.col(save_int) = s.pp_tau2;
       gp_beta_saved.col(save_int) = s.gp_beta;
 
+      if(use_class_hierarchy) {
+        hierarchy_node_saved.slice(save_int) = s.hierarchy_node;
+        hierarchy_kappa_saved(save_int) = s.hierarchy_kappa;
+        hierarchy_node_scale_saved(save_int) = s.hierarchy_node_scale;
+      }
+      if(use_scale_hierarchy) {
+        hierarchy_scale_node_saved.slice(save_int) = s.hierarchy_scale_node;
+        hierarchy_scale_sd_saved(save_int) = s.hierarchy_scale_sd;
+        hierarchy_scale_node_sd_saved(save_int) = s.hierarchy_scale_node_sd;
+      }
+      if(use_batch_info) {
+        batch_info_coef_saved.slice(save_int) = s.batch_info_coef;
+        batch_info_scale_saved.col(save_int) = s.batch_info_scale;
+      }
+
       extras.record(s, save_int);
 
       s.updateBatchCorrectedData();
@@ -472,6 +590,20 @@ Rcpp::List runSemisupervisedChain(
   out["sample_s_scale"] = cs.sample_s_scale;
   out["s_scale_acceptance_rate"] = (double) s.s_scale_count / n_iter;
   out["final_s_scale_proposal_window"] = s.s_scale_proposal_window;
+  if(use_class_hierarchy) {
+    out["hierarchy_node"] = hierarchy_node_saved;
+    out["hierarchy_kappa"] = hierarchy_kappa_saved;
+    out["hierarchy_node_scale"] = hierarchy_node_scale_saved;
+  }
+  if(use_scale_hierarchy) {
+    out["hierarchy_scale_node"] = hierarchy_scale_node_saved;
+    out["hierarchy_scale_sd"] = hierarchy_scale_sd_saved;
+    out["hierarchy_scale_node_sd"] = hierarchy_scale_node_sd_saved;
+  }
+  if(use_batch_info) {
+    out["batch_info_coef"] = batch_info_coef_saved;
+    out["batch_info_scale"] = batch_info_scale_saved;
+  }
   extras.write(s, out, n_iter);
   return out;
 }

@@ -44,7 +44,10 @@
 # documentation for why the mean itself can never be freed) ESTIMATED when
 # sample_s_scale = TRUE. When either flag was FALSE at training time, the
 # corresponding predictive draw below falls back to the fixed, user-
-# supplied hyperparameter exactly as before.
+# supplied hyperparameter exactly as before. With batch-level covariates
+# (`batch_info`), the shift prior is centred on a regression on them, so a
+# new batch's shift is drawn around the fitted regression at its own
+# covariates (`new_batch_info`; see R/batchInfo.R).
 
 # Local null-coalescing helper (see R/continueChain.R for the identical,
 # independently-defined copy - this file does not depend on that one).
@@ -290,11 +293,27 @@
 # continueChain()'s `X` argument): the fit object does not store it, and
 # it is needed here only to recompute delta_2, the empirical-Bayes shift
 # prior scale (see .batchShiftDelta2()).
-.predictiveShiftScaleDraws <- function(processed_chain, X, column_type = NULL) {
+.predictiveShiftScaleDraws <- function(processed_chain, X, column_type = NULL,
+                                       new_batch_info = NULL) {
   P <- processed_chain$P
   n_saved <- dim(processed_chain$means)[3]
 
   delta_2 <- .batchShiftDelta2(X)
+
+  # With batch-level covariates the new batch's shift is centred on the
+  # fitted regression at its own covariates (.batchInfoShiftCentres());
+  # without them every batch's prior centre is 0.
+  shift_centre <- if (is.null(processed_chain$batch_info_coef)) {
+    if (!is.null(new_batch_info)) {
+      warning("new_batch_info is ignored: the model was fitted without batch_info.")
+    }
+    matrix(0, P, n_saved)
+  } else {
+    if (is.null(new_batch_info)) {
+      stop("The model was fitted with batch_info, so new_batch_info (the new batch's covariates) is required.")
+    }
+    .batchInfoShiftCentres(processed_chain, new_batch_info, delta_2)
+  }
   sample_m_scale <- isTRUE(processed_chain$sample_m_scale)
   lambda_2_draws <- if (sample_m_scale) {
     processed_chain$lambda_2
@@ -303,7 +322,7 @@
   }
 
   shift_sd <- sqrt(delta_2 * lambda_2_draws)
-  shift_draws <- matrix(stats::rnorm(P * n_saved, mean = 0, sd = rep(shift_sd, each = P)),
+  shift_draws <- shift_centre + matrix(stats::rnorm(P * n_saved, mean = 0, sd = rep(shift_sd, each = P)),
     nrow = P, ncol = n_saved
   )
 
@@ -332,7 +351,7 @@
     scale_draws[column_type == 1L, ] <- 1.0
   }
 
-  list(shift = shift_draws, scale = scale_draws)
+  list(shift = shift_draws, scale = scale_draws, shift_centre = shift_centre)
 }
 
 .predictNewBatchDriverName <- function(type) {
@@ -412,6 +431,12 @@
 #' own censoring indicator, same convention as \code{censor_code}. Defaults
 #' to no censoring (all-zero) if \code{X_new} has any censored/binary
 #' columns but this is left \code{NULL}.
+#' @param new_batch_info Required when the model was fitted with
+#' \code{batch_info}: a one-row data.frame of the new batch's covariates,
+#' with the same columns. The new batch's shift is then centred on the
+#' fitted covariate regression at these values (per posterior draw); a
+#' factor level not seen in the fit has its effect drawn from the fitted
+#' prior for that covariate, so the prediction widens accordingly.
 #' @return A named list. Always present:
 #' \itemize{
 #'   \item \code{weight_draws}: \code{n_saved x K} matrix, one predictive
@@ -439,7 +464,8 @@
 predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coordinate = NULL, X_new = NULL,
                              fixed_new = NULL, labels_new_init = NULL,
                              n_draws = NULL, n_pred_iter = 200, pred_burn = NULL, pred_thin = 1,
-                             column_type = NULL, censor_code = NULL, censor_code_new = NULL) {
+                             column_type = NULL, censor_code = NULL, censor_code_new = NULL,
+                             new_batch_info = NULL) {
   if (is.null(processed_chain$mean_est)) {
     stop("processed_chain must be the output of processMCMCChain() (burn-in applied, point estimates computed).")
   }
@@ -466,7 +492,8 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
   weights_info <- .predictiveWeightDraws(processed_chain, new_batch_coordinate)
   weight_draws <- weights_info$weight_draws
   shift_scale <- .predictiveShiftScaleDraws(processed_chain, X,
-    column_type = if (identical(processed_chain$type, "MVN_MIXED")) column_type else NULL
+    column_type = if (identical(processed_chain$type, "MVN_MIXED")) column_type else NULL,
+    new_batch_info = new_batch_info
   )
 
   weight_est <- apply(weight_draws, 2, stats::median)
@@ -545,6 +572,7 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
     batch_shift_draws = processed_chain$batch_shift[, , draw_idx, drop = FALSE],
     batch_scale_draws = processed_chain$batch_scale[, , draw_idx, drop = FALSE],
     shift_new_init = shift_scale$shift[, draw_idx, drop = FALSE],
+    shift_prior_mean_new = shift_scale$shift_centre[, draw_idx, drop = FALSE],
     scale_new_init = shift_scale$scale[, draw_idx, drop = FALSE],
     m_scale = processed_chain$m_scale %||% 0.01,
     lambda_2_draws = if (isTRUE(processed_chain$sample_m_scale)) processed_chain$lambda_2[draw_idx] else rep(0, length(draw_idx)),

@@ -586,3 +586,111 @@ Rcpp::List gpWeightChainData(
     Rcpp::Named("gp_hyperparameter_count") = s.gp_hyperparameter_count
   );
 }
+
+//' @title Prior-only chain with batch covariates and a class hierarchy (internal)
+//' @description Runs the MVN or MVN_LKJ sweep, including the batch-covariate
+//' and class-hierarchy updates, with the data likelihood switched off, so
+//' that the joint stationary law of every parameter is the prior (see the
+//' header of this file). Labels are held fixed.
+//' @param X Data matrix (only its dimensions and empirical-Bayes scales
+//' matter).
+//' @param K,B Number of clusters and batches.
+//' @param labels,batch_vec 0-indexed cluster and batch labels of the rows.
+//' @param n_iter,thin Sweeps, and the interval at which they are recorded.
+//' @param lkj Use the MVN_LKJ sampler rather than the MVN one.
+//' @param Z,group Batch design (B x J) and 0-indexed covariate of each column;
+//' a zero-column Z switches batch covariates off.
+//' @param batch_info_scale Scale of the half-normal prior on each covariate's
+//' scale.
+//' @param A Class membership matrix (K x J); zero columns switch the
+//' hierarchy off.
+//' @param share_scales Share the marginal standard deviations (MVN_LKJ).
+//' @param m_scale The (fixed) batch-shift prior scale lambda^2.
+//' @return A list of traces and the fixed scales needed to standardise them.
+//' @keywords internal
+// [[Rcpp::export]]
+Rcpp::List priorOnlyStructuredChain(
+  arma::mat X,
+  arma::uword K,
+  arma::uword B,
+  arma::uvec labels,
+  arma::uvec batch_vec,
+  arma::uword n_iter,
+  arma::uword thin,
+  bool lkj,
+  arma::mat Z,
+  arma::uvec group,
+  double batch_info_scale,
+  arma::mat A,
+  bool share_scales,
+  double m_scale
+) {
+  uword N = X.n_rows, P = X.n_cols;
+  uvec fixed(N, fill::zeros);
+  vec concentration = ones<vec>(K);
+
+  std::unique_ptr<mvnSampler> s;
+  if(lkj) {
+    s.reset(new priorOnlyLKJSampler(K, B, 0.5, 0.3, 5.0, 0.5, 50.0, labels,
+      batch_vec, concentration, X, fixed, m_scale, 3.0, 1.0, false, 1.0));
+  } else {
+    s.reset(new priorOnlyMVNSampler(K, B, 0.5, 50.0, 0.5, 50.0, labels,
+      batch_vec, concentration, X, fixed, m_scale, 3.0, 1.0, false));
+  }
+  s->initialiseBatchInfo(Z, group, true, batch_info_scale);
+  s->initialiseClassHierarchy(A, true, 1.0, 1.0, 1.0, true, 1.0, share_scales);
+  s->sampleFromPriors();
+  s->matrixCombinations();
+
+  uword n_saved = n_iter / thin, J_b = Z.n_cols, J_h = A.n_cols;
+  cube mu_trace(P, K, n_saved), m_trace(P, B, n_saved), cov_trace(P, P * K, n_saved),
+    coef_trace(P, J_b, n_saved), node_trace(P, J_h, n_saved), scale_node_trace(P, J_h, n_saved);
+  mat tau_trace(s->batch_info_scale.n_elem, n_saved);
+  vec kappa_trace(n_saved), omega_trace(n_saved), scale_sd_trace(n_saved), scale_node_sd_trace(n_saved);
+
+  uword save = 0;
+  for(uword it = 0; it < n_iter; it++) {
+    s->metropolisStep();
+    if((it + 1) % thin == 0 && save < n_saved) {
+      mu_trace.slice(save) = s->mu;
+      m_trace.slice(save) = s->m;
+      for(uword k = 0; k < K; k++) {
+        cov_trace.slice(save).cols(k * P, (k + 1) * P - 1) = s->cov.slice(k);
+      }
+      if(s->use_batch_info) {
+        coef_trace.slice(save) = s->batch_info_coef;
+        tau_trace.col(save) = s->batch_info_scale;
+      }
+      if(s->use_class_hierarchy) {
+        node_trace.slice(save) = s->hierarchy_node;
+        kappa_trace(save) = s->hierarchy_kappa;
+        omega_trace(save) = s->hierarchy_node_scale;
+      }
+      if(s->use_scale_hierarchy) {
+        scale_node_trace.slice(save) = s->hierarchy_scale_node;
+        scale_sd_trace(save) = s->hierarchy_scale_sd;
+        scale_node_sd_trace(save) = s->hierarchy_scale_node_sd;
+      }
+      save++;
+    }
+  }
+
+  return Rcpp::List::create(
+    Rcpp::Named("mu") = mu_trace,
+    Rcpp::Named("m") = m_trace,
+    Rcpp::Named("cov") = cov_trace,
+    Rcpp::Named("coef") = coef_trace,
+    Rcpp::Named("tau") = tau_trace,
+    Rcpp::Named("node") = node_trace,
+    Rcpp::Named("hierarchy_kappa") = kappa_trace,
+    Rcpp::Named("omega") = omega_trace,
+    Rcpp::Named("scale_node") = scale_node_trace,
+    Rcpp::Named("scale_sd") = scale_sd_trace,
+    Rcpp::Named("scale_node_sd") = scale_node_sd_trace,
+    Rcpp::Named("xi") = s->xi,
+    Rcpp::Named("kappa") = s->kappa,
+    Rcpp::Named("delta_2") = s->delta_2,
+    Rcpp::Named("lambda_2") = s->lambda_2,
+    Rcpp::Named("feature_var") = s->hierarchy_feature_var
+  );
+}

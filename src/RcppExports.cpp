@@ -460,6 +460,30 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// priorOnlyStructuredChain
+Rcpp::List priorOnlyStructuredChain(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uword n_iter, arma::uword thin, bool lkj, arma::mat Z, arma::uvec group, double batch_info_scale, arma::mat A, bool share_scales, double m_scale);
+RcppExport SEXP _batchmix_priorOnlyStructuredChain(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP lkjSEXP, SEXP ZSEXP, SEXP groupSEXP, SEXP batch_info_scaleSEXP, SEXP ASEXP, SEXP share_scalesSEXP, SEXP m_scaleSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::mat >::type X(XSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type K(KSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type B(BSEXP);
+    Rcpp::traits::input_parameter< arma::uvec >::type labels(labelsSEXP);
+    Rcpp::traits::input_parameter< arma::uvec >::type batch_vec(batch_vecSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type n_iter(n_iterSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type thin(thinSEXP);
+    Rcpp::traits::input_parameter< bool >::type lkj(lkjSEXP);
+    Rcpp::traits::input_parameter< arma::mat >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< arma::uvec >::type group(groupSEXP);
+    Rcpp::traits::input_parameter< double >::type batch_info_scale(batch_info_scaleSEXP);
+    Rcpp::traits::input_parameter< arma::mat >::type A(ASEXP);
+    Rcpp::traits::input_parameter< bool >::type share_scales(share_scalesSEXP);
+    Rcpp::traits::input_parameter< double >::type m_scale(m_scaleSEXP);
+    rcpp_result_gen = Rcpp::wrap(priorOnlyStructuredChain(X, K, B, labels, batch_vec, n_iter, thin, lkj, Z, group, batch_info_scale, A, share_scales, m_scale));
+    return rcpp_result_gen;
+END_RCPP
+}
 // sampleSemisupervisedMVN
 Rcpp::List sampleSemisupervisedMVN(arma::mat X, arma::uword K, arma::uword B, arma::uvec labels, arma::uvec batch_vec, arma::uvec fixed, double mu_proposal_window, double cov_proposal_window, double m_proposal_window, double S_proposal_window, arma::uword n_iter, arma::uword thin, arma::vec concentration, double m_scale, double rho, double theta, arma::mat initial_mu, arma::cube initial_cov, arma::mat initial_m, arma::mat initial_S, bool mu_initialised, bool cov_initialised, bool m_initialised, bool S_initialised, bool sample_m_scale, Rcpp::List settings);
 RcppExport SEXP _batchmix_sampleSemisupervisedMVN(SEXP XSEXP, SEXP KSEXP, SEXP BSEXP, SEXP labelsSEXP, SEXP batch_vecSEXP, SEXP fixedSEXP, SEXP mu_proposal_windowSEXP, SEXP cov_proposal_windowSEXP, SEXP m_proposal_windowSEXP, SEXP S_proposal_windowSEXP, SEXP n_iterSEXP, SEXP thinSEXP, SEXP concentrationSEXP, SEXP m_scaleSEXP, SEXP rhoSEXP, SEXP thetaSEXP, SEXP initial_muSEXP, SEXP initial_covSEXP, SEXP initial_mSEXP, SEXP initial_SSEXP, SEXP mu_initialisedSEXP, SEXP cov_initialisedSEXP, SEXP m_initialisedSEXP, SEXP S_initialisedSEXP, SEXP sample_m_scaleSEXP, SEXP settingsSEXP) {
@@ -646,6 +670,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_batchmix_priorOnlyChain", (DL_FUNC) &_batchmix_priorOnlyChain, 20},
     {"_batchmix_priorOnlyInteractionChain", (DL_FUNC) &_batchmix_priorOnlyInteractionChain, 8},
     {"_batchmix_gpWeightChainData", (DL_FUNC) &_batchmix_gpWeightChainData, 17},
+    {"_batchmix_priorOnlyStructuredChain", (DL_FUNC) &_batchmix_priorOnlyStructuredChain, 14},
     {"_batchmix_sampleSemisupervisedMVN", (DL_FUNC) &_batchmix_sampleSemisupervisedMVN, 26},
     {"_batchmix_sampleSemisupervisedMVNMixed", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNMixed, 30},
     {"_batchmix_sampleSemisupervisedMVNSeparationStrategy", (DL_FUNC) &_batchmix_sampleSemisupervisedMVNSeparationStrategy, 28},

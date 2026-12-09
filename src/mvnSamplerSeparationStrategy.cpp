@@ -83,6 +83,9 @@ void mvnSamplerSeparationStrategy::sampleCovPrior() {
   vec log_sigma(P);
   log_sigma.zeros();
   mat cov_check;
+  if(use_scale_hierarchy) {
+    sampleScaleHierarchyPrior();
+  }
   for(uword k = 0; k < K; k++){
     // R/sigma are each individually valid by construction (LKJ always
     // gives a PD correlation matrix; exp() of a normal draw is always
@@ -100,7 +103,13 @@ void mvnSamplerSeparationStrategy::sampleCovPrior() {
     const uword max_attempts = 50;
     for(uword attempt = 0; attempt < max_attempts && !ok; attempt++) {
       R.slice(k) = sampleLKJCorrelationMatrix(P, eta);
-      log_sigma = randn<vec>(P, distr_param(log_sigma_prior_mean, log_sigma_prior_sd));
+      if(use_scale_hierarchy) {
+        for(uword p = 0; p < P; p++) {
+          log_sigma(p) = logSigmaPriorMean(k, p) + logSigmaPriorSd(k) * randn<double>();
+        }
+      } else {
+        log_sigma = randn<vec>(P, distr_param(log_sigma_prior_mean, log_sigma_prior_sd));
+      }
 
       sigma.col(k) = exp(log_sigma);
       for(uword p = 0; p < P; p++) {
@@ -169,7 +178,7 @@ double mvnSamplerSeparationStrategy::rLogKernel(uword k,
 {
   double score = 0.0, exponent = 0.0;
   uvec cluster_ind = find(labels == k);
-  vec dist_from_prior = mu.col(k) - xi;
+  vec dist_from_prior = mu.col(k) - classPriorMean(k);
 
   score = groupLikelihood(cluster_ind,
     batch_vec,
@@ -185,8 +194,8 @@ double mvnSamplerSeparationStrategy::rLogKernel(uword k,
   // plus the contribution of the mu | cov conditional prior that depends
   // on cov through R.
   score += (eta - 1.0) * r_log_det
-    -0.5 * kappa * exponent
-    -0.5 * log_det((1.0 / kappa) * cov).real();
+    -0.5 * classKappa(k) * exponent
+    -0.5 * log_det((1.0 / classKappa(k)) * cov).real();
 
   return score;
 };
@@ -200,7 +209,7 @@ double mvnSamplerSeparationStrategy::sigmaLogKernel(uword k,
 ) {
   double score = 0.0, exponent = 0.0;
   uvec cluster_ind = find(labels == k);
-  arma::vec dist_from_prior = mu.col(k) - xi;
+  arma::vec dist_from_prior = mu.col(k) - classPriorMean(k);
   
   score = groupLikelihood(cluster_ind,
                           batch_vec,
@@ -224,13 +233,14 @@ double mvnSamplerSeparationStrategy::sigmaLogKernel(uword k,
   // (2 s^2) + const. Omitting the -log(sigma) term targets
   // LogNormal(a + s^2, s) instead (sigma * LogNormal(a, s) is
   // proportional to it).
+  double s_k = logSigmaPriorSd(k);
   for(uword p = 0; p < P; p++) {
     score += -std::log(sigma_mat(p))
-      - std::pow(log(sigma_mat(p)) - log_sigma_prior_mean, 2.0) / (2.0 * log_sigma_prior_sd * log_sigma_prior_sd);
+      - std::pow(log(sigma_mat(p)) - logSigmaPriorMean(k, p), 2.0) / (2.0 * s_k * s_k);
   }
   
-  score += -0.5 * log_det((1.0 / kappa) * cov).real()
-    -0.5 * kappa * exponent;
+  score += -0.5 * log_det((1.0 / classKappa(k)) * cov).real()
+    -0.5 * classKappa(k) * exponent;
   
   // Rcpp::Rcout << "SIGMA KERNEL: Finished.\n\n";
   
@@ -539,7 +549,13 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
         // vector draw takes its normals in pairs), and are kept apart so
         // that a seed reproduces the draws of earlier versions for both
         // MVN_LKJ and MVN_MIXED.
-        if(unit_scale_cols.is_empty()) {
+        if(use_scale_hierarchy) {
+          for(uword p = 0; p < P; p++) {
+            if(!hasUnitScale(p)) {
+              sigma_proposed(p) = std::exp(logSigmaPriorMean(k, p) + logSigmaPriorSd(k) * arma::randn<double>());
+            }
+          }
+        } else if(unit_scale_cols.is_empty()) {
           sigma_proposed = arma::exp(arma::randn<vec>(P, distr_param(log_sigma_prior_mean, log_sigma_prior_sd)));
         } else {
           for(uword p = 0; p < P; p++) {
@@ -709,4 +725,72 @@ void mvnSamplerSeparationStrategy::sigmaMHStep() {
 void mvnSamplerSeparationStrategy::updateClusterCovariance() {
   rMHStep();
   sigmaMHStep();
+  if(use_scale_hierarchy) {
+    updateScaleHierarchy();
+  }
 };
+
+// =============================================================================
+// Class-hierarchy sharing of the marginal standard deviations (opt-in; see
+// the header).
+
+void mvnSamplerSeparationStrategy::sampleScaleHierarchyPrior() {
+  double s0 = hierarchy_scale_prior_sd;
+  hierarchy_scale_sd = std::abs(arma::randn<double>()) * s0;
+  hierarchy_scale_node_sd = std::abs(arma::randn<double>()) * s0;
+  hierarchy_scale_node = hierarchy_scale_node_sd * arma::randn<arma::mat>(P, hierarchy_A.n_cols);
+  for(arma::uword p = 0; p < P; p++) {
+    if(hasUnitScale(p)) {
+      hierarchy_scale_node.row(p).zeros();
+    }
+  }
+}
+
+void mvnSamplerSeparationStrategy::updateScaleHierarchy() {
+  arma::uvec parented = arma::find(hierarchy_has_parent == 1);
+  arma::uvec free_cols(P);
+  arma::uword n_free = 0;
+  for(arma::uword p = 0; p < P; p++) {
+    if(!hasUnitScale(p)) {
+      free_cols(n_free++) = p;
+    }
+  }
+  free_cols.resize(n_free);
+  if(parented.n_elem == 0 || n_free == 0) {
+    return;
+  }
+  arma::uword J = hierarchy_A.n_cols;
+  arma::mat A_h = hierarchy_A.rows(parented); // H x J
+  // Deviations of the parented classes' log standard deviations from the
+  // fixed overall prior mean (H x free features).
+  arma::mat Y = arma::log(sigma.submat(free_cols, parented)).t() - log_sigma_prior_mean;
+
+  // zeta | log sigma: a conjugate regression per feature, one design.
+  double s2 = hierarchy_scale_sd * hierarchy_scale_sd,
+    w2 = hierarchy_scale_node_sd * hierarchy_scale_node_sd;
+  arma::mat Q = A_h.t() * A_h / s2;
+  Q.diag() += 1.0 / w2;
+  arma::mat U;
+  if(!arma::chol(U, Q)) {
+    Rcpp::stop("class hierarchy: the posterior precision of the scale node effects is not positive definite.");
+  }
+  arma::mat rhs = A_h.t() * Y / s2; // J x free features
+  arma::mat post_mean = arma::solve(arma::trimatu(U), arma::solve(arma::trimatl(U.t()), rhs));
+  arma::mat draw = post_mean + arma::solve(arma::trimatu(U), arma::randn<arma::mat>(J, n_free));
+  hierarchy_scale_node.rows(free_cols) = draw.t();
+
+  double prior_var = hierarchy_scale_prior_sd * hierarchy_scale_prior_sd;
+  auto scaleStep = [&](double current, double n, double ss) {
+    auto log_f = [&](double u) {
+      double t2 = std::exp(2.0 * u);
+      return -n * u - ss / (2.0 * t2) - t2 / (2.0 * prior_var) + u;
+    };
+    return std::exp(sliceSample(std::log(current), log_f, 1.0));
+  };
+
+  // s_h | log sigma, zeta and w | zeta, each on the log scale under its
+  // half-normal prior.
+  arma::mat resid = Y - A_h * draw;
+  hierarchy_scale_sd = scaleStep(hierarchy_scale_sd, (double) resid.n_elem, arma::accu(arma::square(resid)));
+  hierarchy_scale_node_sd = scaleStep(hierarchy_scale_node_sd, (double) draw.n_elem, arma::accu(arma::square(draw)));
+}

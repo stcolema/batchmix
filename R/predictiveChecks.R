@@ -102,6 +102,12 @@
 #' @param n_datasets Number of independent prior predictive datasets to
 #' draw.
 #' @param K Deprecated; use \code{K_max}.
+#' @param batch_info,batch_info_scale,sample_batch_info_scale Batch-level
+#' covariates for the batch-shift prior, as in \code{\link{runBatchMix}}.
+#' @param class_hierarchy,hierarchy_kappa,hierarchy_kappa_shape,hierarchy_kappa_rate,hierarchy_node_scale,sample_hierarchy_node_scale,hierarchy_share_scales
+#' Class hierarchy for the class-mean (and, optionally, marginal standard
+#' deviation) prior, as in \code{\link{runBatchMix}}; here
+#' \code{class_hierarchy} has one row per simulated component.
 #' @return A list of length \code{n_datasets}; each element is a list with
 #' \code{X} (the simulated, fully-observed N x P data matrix), \code{labels}
 #' (the simulated N-vector of prior cluster draws, 0-indexed) and
@@ -135,7 +141,17 @@ simulatePriorPredictive <- function(X,
                                     t_df_rate = 0.1,
                                     t_df_loc = 2.0,
                                     n_datasets = 1,
-                                    K = NULL) {
+                                    K = NULL,
+                                    batch_info = NULL,
+                                    batch_info_scale = 0.5,
+                                    sample_batch_info_scale = TRUE,
+                                    class_hierarchy = NULL,
+                                    hierarchy_kappa = NULL,
+                                    hierarchy_kappa_shape = 1.0,
+                                    hierarchy_kappa_rate = 1.0,
+                                    hierarchy_node_scale = 1.0,
+                                    sample_hierarchy_node_scale = TRUE,
+                                    hierarchy_share_scales = FALSE) {
   K_max <- .batchmixRenamedArg(
     if (missing(K_max)) NULL else K_max, K, "K_max", "K", "simulatePriorPredictive",
     required = TRUE
@@ -161,6 +177,17 @@ simulatePriorPredictive <- function(X,
     if (length(column_type) != P) {
       stop("column_type must have one entry per column of X (length P).")
     }
+  }
+
+  batch_info_prep <- .prepareBatchInfo(batch_info, batch_vec, length(unique(batch_vec)))
+  if (!is.null(class_hierarchy)) {
+    class_hierarchy <- as.matrix(class_hierarchy)
+    if (nrow(class_hierarchy) != K || !all(class_hierarchy %in% c(0, 1))) {
+      stop("class_hierarchy must be a K_max x J 0/1 matrix.")
+    }
+  }
+  if (isTRUE(hierarchy_share_scales) && (is.null(class_hierarchy) || !type %in% c("MVN_LKJ", "MVN_MIXED"))) {
+    stop("hierarchy_share_scales = TRUE needs a class_hierarchy and type 'MVN_LKJ' or 'MVN_MIXED'.")
   }
 
   if (!any(batch_vec == 0)) {
@@ -215,13 +242,19 @@ simulatePriorPredictive <- function(X,
   batch_shift_prior_scale <- if (sample_m_scale) NA_real_ else sqrt(delta_2 * lambda_2)
   S_loc <- 1.0
 
-  draw_cov <- function() {
+  # Feature variances: the scale of the class-hierarchy node effects
+  # (mvnSampler::initialiseClassHierarchy()).
+  feature_var <- apply(X_imputed, 2, stats::var)
+  feature_var[!(feature_var > 0)] <- 1
+
+  draw_cov <- function(log_sigma_mean = rep(0.5 * log(0.72), P), log_sigma_sd = 1.0) {
     if (type == "MVN_LKJ" || is_mixed) {
       # Fixed (data-independent) priors: R_k ~ LKJ(eta), log(sigma_{k,p}) ~
       # N(beta, xi) with beta/xi the same fixed constants as
-      # mvnSamplerSeparationStrategy.h (beta = 0.5 * log(0.72), xi = 1.0).
+      # mvnSamplerSeparationStrategy.h (beta = 0.5 * log(0.72), xi = 1.0),
+      # unless the class hierarchy shares them (hierarchy_share_scales).
       R_k <- sampleLKJCorrelationMatrix(P, eta)
-      sigma_k <- exp(stats::rnorm(P, mean = 0.5 * log(0.72), sd = 1.0))
+      sigma_k <- exp(stats::rnorm(P, mean = log_sigma_mean, sd = log_sigma_sd))
       # Binary columns' marginal SD is fixed at 1 (the standard probit
       # identification device - see sampleCovPrior() in
       # src/mvnSamplerMixed.cpp); correlations are still free.
@@ -275,21 +308,64 @@ simulatePriorPredictive <- function(X,
       theta_draw <- theta
     }
 
+    # Class hierarchy (mvnSampler.h): node effects nu, the lineage
+    # dispersion kappa_h and, optionally, shared log standard deviations.
+    mu_centre <- matrix(xi, P, K)
+    kappa_k <- rep(kappa, K)
+    log_sigma_mean <- matrix(0.5 * log(0.72), P, K)
+    log_sigma_sd <- rep(1.0, K)
+    if (!is.null(class_hierarchy)) {
+      J <- ncol(class_hierarchy)
+      has_parent <- rowSums(class_hierarchy) > 0
+      kappa_h <- if (is.null(hierarchy_kappa)) {
+        stats::rgamma(1, shape = hierarchy_kappa_shape, rate = hierarchy_kappa_rate)
+      } else {
+        hierarchy_kappa
+      }
+      omega <- if (isTRUE(sample_hierarchy_node_scale)) {
+        abs(stats::rnorm(1)) * hierarchy_node_scale
+      } else {
+        hierarchy_node_scale
+      }
+      nu <- matrix(stats::rnorm(P * J, 0, omega * sqrt(feature_var)), P, J)
+      mu_centre <- mu_centre + nu %*% t(class_hierarchy)
+      kappa_k[has_parent] <- kappa_h
+      if (isTRUE(hierarchy_share_scales)) {
+        s_h <- abs(stats::rnorm(1))
+        w_h <- abs(stats::rnorm(1))
+        zeta <- matrix(stats::rnorm(P * J, 0, w_h), P, J)
+        if (is_mixed) zeta[column_type == 1, ] <- 0
+        log_sigma_mean <- log_sigma_mean + zeta %*% t(class_hierarchy)
+        log_sigma_sd[has_parent] <- s_h
+      }
+    }
+
     mu <- matrix(0, P, K)
     cov <- array(0, dim = c(P, P, K))
     t_df <- rep(NA_real_, K)
     for (k in seq_len(K)) {
-      cov[, , k] <- draw_cov()
-      mu[, k] <- as.numeric(.mvtnormCholRnorm(xi, cov[, , k] / kappa))
+      cov[, , k] <- draw_cov(log_sigma_mean[, k], log_sigma_sd[k])
+      mu[, k] <- as.numeric(.mvtnormCholRnorm(mu_centre[, k], cov[, , k] / kappa_k[k]))
       if (type == "MVT") {
         t_df[k] <- t_df_loc + stats::rgamma(1, shape = t_df_shape, rate = t_df_rate)
       }
     }
 
+    # Batch-level covariates (mvnSampler.h): the shifts' prior centre is a
+    # regression on them.
+    m_centre <- matrix(0, P, B)
+    if (!is.null(batch_info_prep)) {
+      G <- length(batch_info_prep$covariates)
+      tau <- if (isTRUE(sample_batch_info_scale)) abs(stats::rnorm(G)) * batch_info_scale else rep(batch_info_scale, G)
+      sd_col <- sqrt(delta_2) * tau[batch_info_prep$group]
+      alpha_coef <- matrix(stats::rnorm(P * length(sd_col), 0, rep(sd_col, each = P)), P)
+      m_centre <- alpha_coef %*% t(batch_info_prep$Z)
+    }
+
     m <- matrix(0, P, B)
     S <- matrix(0, P, B)
     for (b in seq_len(B)) {
-      m[, b] <- stats::rnorm(P, mean = 0, sd = 1) * shift_scale
+      m[, b] <- m_centre[, b] + stats::rnorm(P, mean = 0, sd = 1) * shift_scale
       S[, b] <- S_loc + 1 / stats::rgamma(P, shape = rho_draw, rate = theta_draw)
       # Binary columns' batch scale is fixed at 1 too (sampleSPrior() in
       # src/mvnSamplerMixed.cpp) - the same identification device as sigma.

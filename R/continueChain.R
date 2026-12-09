@@ -115,7 +115,31 @@ continueChain <- function(mcmc_output,
     gp_beta = last_col(mcmc_output$gp_beta),
     gamma = if (isTRUE(mcmc_output$include_interaction)) last_slice(mcmc_output$gamma, P, K_max * B) else NULL,
     tau2_interaction = if (isTRUE(mcmc_output$include_interaction)) as.numeric(mcmc_output$tau2_interaction) else NULL,
-    lambda_2 = if (sample_m_scale) as.numeric(mcmc_output$lambda_2)[last] else NULL
+    lambda_2 = if (sample_m_scale) as.numeric(mcmc_output$lambda_2)[last] else NULL,
+    batch_info_coef = if (!is.null(mcmc_output$batch_info_coef)) {
+      unname(matrix(mcmc_output$batch_info_coef[, , last], nrow = P))
+    } else {
+      NULL
+    },
+    hierarchy_node = if (!is.null(mcmc_output$hierarchy_node)) {
+      unname(matrix(mcmc_output$hierarchy_node[, , last], nrow = P))
+    } else {
+      NULL
+    },
+    hierarchy_kappa = if (!is.null(mcmc_output$hierarchy_node)) as.numeric(mcmc_output$hierarchy_kappa)[last] else NULL,
+    hierarchy_node_scale = if (!is.null(mcmc_output$hierarchy_node)) as.numeric(mcmc_output$hierarchy_node_scale)[last] else NULL,
+    hierarchy_scale_node = if (!is.null(mcmc_output$hierarchy_scale_node)) {
+      unname(matrix(mcmc_output$hierarchy_scale_node[, , last], nrow = P))
+    } else {
+      NULL
+    },
+    hierarchy_scale_sd = if (!is.null(mcmc_output$hierarchy_scale_node)) as.numeric(mcmc_output$hierarchy_scale_sd)[last] else NULL,
+    hierarchy_scale_node_sd = if (!is.null(mcmc_output$hierarchy_scale_node)) as.numeric(mcmc_output$hierarchy_scale_node_sd)[last] else NULL,
+    batch_info_scale = if (!is.null(mcmc_output$batch_info_scale)) {
+      as.numeric(as.matrix(mcmc_output$batch_info_scale)[, last])
+    } else {
+      NULL
+    }
   )
   state <- state[!vapply(state, is.null, logical(1))]
 
@@ -197,6 +221,24 @@ continueChain <- function(mcmc_output,
     kappa = mcmc_output$kappa %||% 0.01,
     column_type = mcmc_output$column_type,
     censor_code = mcmc_output$censor_code,
+    batch_info = mcmc_output$batch_info,
+    batch_info_scale = mcmc_output$batch_info_prior_scale %||% 0.5,
+    sample_batch_info_scale = mcmc_output$sample_batch_info_scale %||% TRUE,
+    # Rows are already in component order; the stored row names are the
+    # original labels, which the warm-start labels (0 to K_max - 1) are not.
+    class_hierarchy = if (is.null(mcmc_output$class_hierarchy)) NULL else {
+      `rownames<-`(mcmc_output$class_hierarchy, NULL)
+    },
+    hierarchy_kappa = if (isFALSE(mcmc_output$sample_hierarchy_kappa)) {
+      as.numeric(mcmc_output$hierarchy_kappa)[last]
+    } else {
+      NULL
+    },
+    hierarchy_kappa_shape = mcmc_output$hierarchy_kappa_shape %||% 1.0,
+    hierarchy_kappa_rate = mcmc_output$hierarchy_kappa_rate %||% 1.0,
+    hierarchy_node_scale = mcmc_output$hierarchy_node_scale_prior %||% 1.0,
+    sample_hierarchy_node_scale = mcmc_output$sample_hierarchy_node_scale %||% TRUE,
+    hierarchy_share_scales = isTRUE(mcmc_output$hierarchy_share_scales),
     verbose = FALSE,
     .warm_start = list(state = state)
   )
@@ -222,12 +264,14 @@ continueChain <- function(mcmc_output,
 .combineChainSegments <- function(old, new, n_iter_old, n_iter_new) {
   draws_in_rows <- c(
     "samples", "weights", "t_df", "observed_likelihood", "complete_likelihood",
-    "BIC", "lambda_2", "rho", "gp_tau2", "gp_length_scale"
+    "BIC", "lambda_2", "rho", "gp_tau2", "gp_length_scale",
+    "hierarchy_kappa", "hierarchy_node_scale", "hierarchy_scale_sd", "hierarchy_scale_node_sd"
   )
-  draws_in_cols <- c("pp_mu", "pp_tau2", "gp_beta")
+  draws_in_cols <- c("pp_mu", "pp_tau2", "gp_beta", "batch_info_scale")
   draws_in_slices <- c(
     "means", "covariance", "batch_shift", "batch_scale", "mean_sum",
-    "alloc", "batch_corrected_data", "latent_data", "gamma", "w_batch", "eta_logit"
+    "alloc", "batch_corrected_data", "latent_data", "gamma", "w_batch", "eta_logit",
+    "batch_info_coef", "hierarchy_node", "hierarchy_scale_node"
   )
 
   out <- new
@@ -241,7 +285,11 @@ continueChain <- function(mcmc_output,
       cbind(a, b)
     } else {
       d <- dim(a)
-      array(c(a, b), dim = c(d[1], d[2], d[3] + dim(b)[3]))
+      dn <- dimnames(a)
+      array(c(a, b),
+        dim = c(d[1], d[2], d[3] + dim(b)[3]),
+        dimnames = if (is.null(dn)) NULL else list(dn[[1]], dn[[2]], NULL)
+      )
     }
   }
 

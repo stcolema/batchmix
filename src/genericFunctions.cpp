@@ -781,3 +781,25 @@ arma::vec rpgDraws(arma::uword n_draws, arma::uword h, double z) {
   }
   return out;
 }
+
+double rTruncNormPositive(double mean, double sd) {
+  // Standardised lower bound: z = (x - mean) / sd must exceed l.
+  double l = -mean / sd;
+  if (l <= 0.0) {
+    for (arma::uword iter = 0; iter < 10000; iter++) {
+      double z = arma::randn<double>();
+      if (z > l) {
+        return mean + sd * z;
+      }
+    }
+    return std::max(mean, 0.0);
+  }
+  double rate = 0.5 * (l + std::sqrt(l * l + 4.0));
+  for (arma::uword iter = 0; iter < 10000; iter++) {
+    double z = l - std::log(arma::randu<double>()) / rate;
+    if (std::log(arma::randu<double>()) <= -0.5 * (z - rate) * (z - rate)) {
+      return mean + sd * z;
+    }
+  }
+  return mean + sd * l;
+}

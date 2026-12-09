@@ -89,9 +89,15 @@ void mvtSampler::sampleFromPriors() {
     sampleMScalePrior();
   }
   sampleCovPrior();
+  if(use_class_hierarchy) {
+    sampleClassHierarchyPrior();
+  }
   sampleMuPrior();
   sampleDFPrior();
   sampleSPrior();
+  if(use_batch_info) {
+    sampleBatchInfoPrior();
+  }
   sampleMPrior();
   if(include_interaction) {
     sampleGammaPrior();
@@ -253,7 +259,7 @@ double mvtSampler::mLogKernel(arma::uword b, arma::vec m_b, arma::mat mean_sum) 
   );
   
   for(arma::uword p = 0; p < P; p++) {
-    score += -0.5 * batch_shift_prior_precision * std::pow(m_b(p) - batch_shift_prior_mean, 2.0);
+    score += -0.5 * batch_shift_prior_precision * std::pow(m_b(p) - m_prior_mean(p, b), 2.0);
   }
   return score;
 };
@@ -295,7 +301,8 @@ double mvtSampler::muLogKernel(arma::uword k, arma::vec mu_k, arma::mat mean_sum
     mean_sum,
     cov_comb_inv.slices(k * B + B_inds)
   );
-  score += -0.5 * arma::as_scalar(kappa * ((mu_k - xi).t() *  cov_inv.slice(k) * (mu_k - xi)));
+  arma::vec centre = classPriorMean(k);
+  score += -0.5 * arma::as_scalar(classKappa(k) * ((mu_k - centre).t() *  cov_inv.slice(k) * (mu_k - centre)));
   return score;
 };
 
@@ -319,8 +326,9 @@ double mvtSampler::covLogKernel(arma::uword k,
     cov_comb_inv
   );
   
+  arma::vec centre = classPriorMean(k);
   score += -0.5 *( arma::as_scalar((nu + P + 2) * cov_log_det 
-      + kappa * ((mu.col(k) - xi).t() * cov_inv * (mu.col(k) - xi)) 
+      + classKappa(k) * ((mu.col(k) - centre).t() * cov_inv * (mu.col(k) - centre)) 
       + arma::trace(scale * cov_inv)
     )
   );
@@ -480,8 +488,14 @@ void mvtSampler::metropolisStep() {
     // Metropolis step for cluster parameters
     clusterCovarianceMetropolis();
     clusterMeanMetropolis();
+    if(use_class_hierarchy) {
+      updateClassHierarchy();
+    }
     clusterDFMetropolis();
 
+    if(use_batch_info) {
+      updateBatchInfo();
+    }
     if(sample_m_scale) {
       sampleMScalePosterior();
     }

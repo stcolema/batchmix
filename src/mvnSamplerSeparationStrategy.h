@@ -97,6 +97,30 @@ public:
   
   // Destructor
   virtual ~mvnSamplerSeparationStrategy() { };
+
+  // Class-hierarchy sharing of the marginal standard deviations (opt-in;
+  // use_scale_hierarchy, see mvnSampler.h). With the hierarchy's
+  // membership matrix A,
+  //
+  //   log sigma_{k,p} ~ N(a + sum_j A(k, j) zeta_{p,j}, s_k^2)
+  //   zeta_{p,j} ~ N(0, w^2),  s_h ~ HalfNormal(0, 1),  w ~ HalfNormal(0, 1)
+  //
+  // where a = log_sigma_prior_mean, s_k = log_sigma_prior_sd for a class
+  // with no ancestor and s_h for a class under a node. So classes of one
+  // lineage share how spread out each feature is, as well as where it sits
+  // (the mean hierarchy). Without it both functions return the original
+  // fixed values, so the sampler is unchanged.
+  double logSigmaPriorMean(arma::uword k, arma::uword p) const {
+    if(!use_scale_hierarchy || !hierarchy_has_parent(k)) {
+      return log_sigma_prior_mean;
+    }
+    return log_sigma_prior_mean + arma::dot(hierarchy_A.row(k), hierarchy_scale_node.row(p));
+  }
+  double logSigmaPriorSd(arma::uword k) const {
+    return (use_scale_hierarchy && hierarchy_has_parent(k)) ? hierarchy_scale_sd : log_sigma_prior_sd;
+  }
+  void sampleScaleHierarchyPrior();
+  void updateScaleHierarchy();
   
   // Draws R_k ~ LKJ(eta) and sigma_k from its log-normal prior.
   virtual void sampleCovPrior() override;

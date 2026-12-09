@@ -373,4 +373,46 @@ double meanAcceptanceOccupied(
 double rpg1(double z);
 double rpgInt(arma::uword h, double z);
 
+// Univariate slice sampler with stepping out and shrinkage (Neal, 2003,
+// "Slice sampling", Annals of Statistics 31(3), sections 4.1 and 4.2).
+// `log_f` is the log target up to a constant. It needs no tuning beyond an
+// initial bracket width `w`, which only affects efficiency. Used for the
+// scale hyperparameters of the batch-covariate and class-hierarchy priors,
+// whose conditionals are not of a standard form under a half-normal prior.
+template <class LogDensity>
+double sliceSample(double x0, LogDensity log_f, double w = 1.0,
+                   arma::uword max_steps = 50) {
+  double log_y = log_f(x0) + std::log(arma::randu<double>());
+  double left = x0 - w * arma::randu<double>();
+  double right = left + w;
+  arma::uword j = std::floor(max_steps * arma::randu<double>());
+  arma::uword k = max_steps - 1 - j;
+  while (j > 0 && log_f(left) > log_y) {
+    left -= w;
+    j--;
+  }
+  while (k > 0 && log_f(right) > log_y) {
+    right += w;
+    k--;
+  }
+  for (arma::uword iter = 0; iter < 1000; iter++) {
+    double x1 = left + (right - left) * arma::randu<double>();
+    if (log_f(x1) > log_y) {
+      return x1;
+    }
+    if (x1 < x0) {
+      left = x1;
+    } else {
+      right = x1;
+    }
+  }
+  return x0;
+}
+
+// One draw from N(mean, sd^2) truncated to (0, Inf), by plain rejection when
+// at least half the mass is kept and by Robert's (1995) exponential
+// rejection sampler otherwise ("Simulation of truncated normal variables",
+// Statistics and Computing 5, 121-125).
+double rTruncNormPositive(double mean, double sd);
+
 #endif /* GENFUN_H */

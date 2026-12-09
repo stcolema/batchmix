@@ -1,5 +1,28 @@
 # batchmix 3.0.0
 
+## Batch covariates and class hierarchies (20261209)
+
+Both are optional and independent of each other; with neither, fits are unchanged (the golden fixtures still
+match exactly, and no random numbers are drawn for the new parameters).
+
+* **`batch_info`:** a data.frame of batch-level covariates (operator, instrument, reagent lot, buffer age, ...)
+  sets the prior centre of each batch's shift through a regression,
+  `m_pb = sum_j Z_bj alpha_pj + e_pb`, with a residual so shifts need not lie in the span of the covariates.
+  Factors enter as centred indicators and numeric columns centred and scaled; each covariate has its own scale
+  `tau_g` (half-normal prior, `batch_info_scale`), shared across features, so `batch_info_scale` in the output
+  summarises which covariates drive the batch effects. `predictNewBatch(new_batch_info = )` centres a new
+  batch's shift on its covariates; an unseen factor level has its effect drawn from the fitted prior.
+* **`class_hierarchy`:** a 0/1 class-by-node matrix of known lineages (nested lineages allowed). Classes under a
+  node have prior mean `xi + sum_j A_kj nu_j` and a shared, estimated precision multiplier `kappa_h`; classes
+  with no ancestor keep the original prior. Every class under a node must have labelled items. For `MVN_LKJ`
+  and `MVN_MIXED`, `hierarchy_share_scales = TRUE` also shares the log marginal standard deviations within a
+  lineage; correlations are not shared.
+* `generateStructuredBatchData()` simulates data with covariate-driven batch shifts and lineage-structured
+  class means, returning the true parameters, for testing and simulation studies.
+* `simulatePriorPredictive()`, `continueChain()`, `processMCMCChain()` and `predictNewBatch()` handle the new
+  parameters. Prior-only sweeps of the new updates (MVN and LKJ) recover the prior marginals.
+* The BIC trace does not count the new hyperparameters.
+
 ## Numerics and memory review (20261208)
 
 * **Result size:** a fit no longer stores `cov_comb` (P x P*K*B per saved draw; it dominated the result once
