@@ -1,0 +1,15 @@
+      rep  arm   n ess_level ess_mu11 ess_loc11 ess_lambda kappa_h
+var1    1 flat 800       719      207       152        582      NA
+var11   1 hier 800       800      233       169        688   0.691
+var12   2 flat 800       800      280       165        551      NA
+var13   2 hier 800       800      170       338        800   0.524
+var14   3 flat 800       800      353       157        800      NA
+var15   3 hier 800       800      293       218        800   0.872
+var16   4 flat 800       800      301       229        758      NA
+var17   4 hier 800       800      120       119        800   0.714
+var18   5 flat 800       800      370       132        800      NA
+var19   5 hier 800       800      222       160        800   0.479
+   arm ess_level ess_mu11 ess_loc11 ess_lambda
+1 flat       800 301.4612  156.5475    757.791
+2 hier       800 221.6754  168.8013    800.000
+DONE

@@ -1,0 +1,85 @@
+=== Exp1 (0658) ===
+signal TRUE info TRUE  rmse 1.230 (SE 0.142, n=40)  cov 0.992 (SE 0.008, n=40)  width 6.221 (SE 0.372, n=40) 
+signal TRUE info FALSE  rmse 1.926 (SE 0.191, n=40)  cov 0.931 (SE 0.021, n=40)  width 6.559 (SE 0.485, n=40) 
+signal FALSE info TRUE  rmse 1.475 (SE 0.111, n=40)  cov 0.950 (SE 0.019, n=40)  width 5.900 (SE 0.268, n=40) 
+signal FALSE info FALSE  rmse 1.309 (SE 0.093, n=40)  cov 0.917 (SE 0.026, n=40)  width 5.022 (SE 0.243, n=40) 
+signal TRUE paired diff rmse -0.697 (SE 0.189, n=40)  wins(info better) 30 / 40  median -0.472316  wilcox p 0.000357 
+signal FALSE paired diff rmse 0.166 (SE 0.092, n=40)  wins(info better) 12 / 40  median 0.2781819  wilcox p 0.0622 
+
+=== Exp2 (0658) ===
+none  rmse 0.493 (SE 0.050, n=40)  recall 0.189 (SE 0.045, n=40)  NA rmse 0 
+true  rmse 0.482 (SE 0.038, n=40)  recall 0.175 (SE 0.044, n=40)  NA rmse 0 
+wrong  rmse 0.808 (SE 0.097, n=40)  recall 0.172 (SE 0.043, n=40)  NA rmse 0 
+true-none rmse -0.011 (SE 0.038, n=40)  wins 18 
+wrong-none rmse 0.315 (SE 0.084, n=40)  wins(wrong worse) 29  quantiles -0.117 0.183 0.766 
+true-none recall -0.015 (SE 0.010, n=40) 
+wrong-none recall -0.017 (SE 0.011, n=40) 
+
+=== Width (1243) ===
+default info sig       rmse 1.158 (SE 0.114, n=40) cov 0.986 (SE 0.010, n=40) width 5.93 shift_sd 1.50
+translate info sig     rmse 0.541 (SE 0.044, n=40) cov 1.000 (SE 0.000, n=40) width 4.70 shift_sd 1.10
+hn0.5 info sig         rmse 0.283 (SE 0.017, n=40) cov 0.956 (SE 0.021, n=40) width 1.32 shift_sd 0.22
+hn0.25 info sig        rmse 0.282 (SE 0.018, n=40) cov 0.944 (SE 0.021, n=40) width 1.30 shift_sd 0.22
+hn1 info sig           rmse 0.290 (SE 0.017, n=40) cov 0.953 (SE 0.020, n=40) width 1.32 shift_sd 0.22
+default noinfo sig     rmse 1.720 (SE 0.128, n=40) cov 0.847 (SE 0.028, n=40) width 5.68 shift_sd 1.67
+translate noinfo sig   rmse 1.406 (SE 0.089, n=40) cov 0.933 (SE 0.021, n=40) width 5.23 shift_sd 1.48
+hn0.5 noinfo sig       rmse 1.427 (SE 0.093, n=40) cov 0.889 (SE 0.024, n=40) width 4.92 shift_sd 1.38
+hn0.25 noinfo sig      rmse 1.422 (SE 0.093, n=40) cov 0.856 (SE 0.028, n=40) width 4.57 shift_sd 1.29
+hn1 noinfo sig         rmse 1.424 (SE 0.094, n=40) cov 0.914 (SE 0.023, n=40) width 5.08 shift_sd 1.43
+default info null      rmse 1.433 (SE 0.107, n=40) cov 0.947 (SE 0.020, n=40) width 5.89 shift_sd 1.55
+translate info null    rmse 1.072 (SE 0.063, n=40) cov 0.956 (SE 0.018, n=40) width 4.87 shift_sd 1.20
+hn0.5 info null        rmse 1.099 (SE 0.061, n=40) cov 0.850 (SE 0.034, n=40) width 4.02 shift_sd 0.94
+hn0.25 info null       rmse 1.120 (SE 0.062, n=40) cov 0.853 (SE 0.036, n=40) width 3.76 shift_sd 0.88
+hn1 info null          rmse 1.114 (SE 0.064, n=40) cov 0.864 (SE 0.035, n=40) width 4.03 shift_sd 0.95
+default noinfo null    rmse 1.270 (SE 0.088, n=40) cov 0.933 (SE 0.023, n=40) width 4.85 shift_sd 1.42
+translate noinfo null  rmse 1.018 (SE 0.061, n=40) cov 0.964 (SE 0.017, n=40) width 4.32 shift_sd 1.22
+hn0.5 noinfo null      rmse 1.030 (SE 0.062, n=40) cov 0.872 (SE 0.030, n=40) width 3.70 shift_sd 1.04
+hn0.25 noinfo null     rmse 1.015 (SE 0.061, n=40) cov 0.883 (SE 0.031, n=40) width 3.54 shift_sd 0.99
+hn1 noinfo null        rmse 1.015 (SE 0.062, n=40) cov 0.900 (SE 0.029, n=40) width 3.79 shift_sd 1.05
+
+-- batch_info effect holding sampler fixed (info - noinfo), paired --
+default   signal=TRUE  d_rmse -0.561 (SE 0.115, n=40)  d_cov 0.139 (SE 0.028, n=40)  d_width 0.246 (SE 0.216, n=40)
+default   signal=FALSE d_rmse 0.164 (SE 0.106, n=40)  d_cov 0.014 (SE 0.023, n=40)  d_width 1.040 (SE 0.244, n=40)
+translate signal=TRUE  d_rmse -0.865 (SE 0.080, n=40)  d_cov 0.067 (SE 0.021, n=40)  d_width -0.531 (SE 0.124, n=40)
+translate signal=FALSE d_rmse 0.054 (SE 0.029, n=40)  d_cov -0.008 (SE 0.016, n=40)  d_width 0.557 (SE 0.045, n=40)
+hn0.5     signal=TRUE  d_rmse -1.145 (SE 0.097, n=40)  d_cov 0.067 (SE 0.035, n=40)  d_width -3.603 (SE 0.202, n=40)
+hn0.5     signal=FALSE d_rmse 0.068 (SE 0.040, n=40)  d_cov -0.022 (SE 0.032, n=40)  d_width 0.322 (SE 0.063, n=40)
+hn0.25    signal=TRUE  d_rmse -1.140 (SE 0.098, n=40)  d_cov 0.089 (SE 0.038, n=40)  d_width -3.272 (SE 0.186, n=40)
+hn0.25    signal=FALSE d_rmse 0.105 (SE 0.043, n=40)  d_cov -0.031 (SE 0.036, n=40)  d_width 0.220 (SE 0.046, n=40)
+hn1       signal=TRUE  d_rmse -1.133 (SE 0.099, n=40)  d_cov 0.039 (SE 0.034, n=40)  d_width -3.760 (SE 0.200, n=40)
+hn1       signal=FALSE d_rmse 0.099 (SE 0.043, n=40)  d_cov -0.036 (SE 0.034, n=40)  d_width 0.243 (SE 0.065, n=40)
+
+-- hn0.5 vs translate (both translate on), paired --
+info=TRUE  signal=TRUE  d_rmse -0.258 (SE 0.044, n=40) d_cov -0.044 (SE 0.021, n=40) d_width -3.378 (SE 0.160, n=40)
+info=TRUE  signal=FALSE d_rmse 0.026 (SE 0.023, n=40) d_cov -0.106 (SE 0.033, n=40) d_width -0.849 (SE 0.094, n=40)
+info=FALSE signal=TRUE  d_rmse 0.021 (SE 0.021, n=40) d_cov -0.044 (SE 0.016, n=40) d_width -0.305 (SE 0.072, n=40)
+info=FALSE signal=FALSE d_rmse 0.012 (SE 0.012, n=40) d_cov -0.092 (SE 0.025, n=40) d_width -0.614 (SE 0.080, n=40)
+
+-- coverage per-dataset distribution for hn arms, null --
+hn0.5 noinfo sig  cov<0.5 in 0 datasets; cov==1 in 25 ; binomial CI-ish 95%: 0.842 0.936 
+hn0.25 noinfo sig  cov<0.5 in 1 datasets; cov==1 in 23 ; binomial CI-ish 95%: 0.8 0.911 
+hn1 noinfo sig  cov<0.5 in 0 datasets; cov==1 in 29 ; binomial CI-ish 95%: 0.868 0.96 
+hn0.5 info null  cov<0.5 in 3 datasets; cov==1 in 24 ; binomial CI-ish 95%: 0.783 0.917 
+hn0.25 info null  cov<0.5 in 3 datasets; cov==1 in 24 ; binomial CI-ish 95%: 0.782 0.924 
+hn1 info null  cov<0.5 in 3 datasets; cov==1 in 26 ; binomial CI-ish 95%: 0.796 0.932 
+hn0.5 noinfo null  cov<0.5 in 2 datasets; cov==1 in 25 ; binomial CI-ish 95%: 0.813 0.931 
+hn0.25 noinfo null  cov<0.5 in 2 datasets; cov==1 in 28 ; binomial CI-ish 95%: 0.823 0.943 
+hn1 noinfo null  cov<0.5 in 2 datasets; cov==1 in 28 ; binomial CI-ish 95%: 0.844 0.956 
+
+-- rerun stability: 1211 vs 1243, same seeds --
+         arm use_info same
+1    default    FALSE    1
+2     hn0.25    FALSE    1
+3      hn0.5    FALSE    1
+4        hn1    FALSE    1
+5  translate    FALSE    1
+6    default     TRUE    0
+7     hn0.25     TRUE    0
+8      hn0.5     TRUE    0
+9        hn1     TRUE    0
+10 translate     TRUE    0
+default+info: rerun rmse change sd 0.702  mean abs 0.52 
+translate+info: rerun rmse change sd 0.103  mean abs 0.08 
+
+-- exp1(0658) default vs width default (same seeds, design) --
+noinfo identical rmse? 0  sd diff 1.111 

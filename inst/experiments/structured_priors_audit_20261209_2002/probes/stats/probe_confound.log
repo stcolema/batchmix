@@ -1,0 +1,9 @@
+    arm corr1.mean corr1.se corr2.mean corr2.se corr3.mean corr3.se raw1.mean
+1  none      0.767    0.014     -0.280    0.017     -0.268    0.012     1.319
+2    op      0.794    0.014     -0.254    0.016     -0.241    0.014     1.319
+3 opdis      0.773    0.014     -0.277    0.016     -0.264    0.014     1.319
+  raw1.se tau_op.mean tau_op.se tau_dis.mean tau_dis.se acc.mean acc.se
+1   0.150          NA        NA           NA         NA    0.981  0.007
+2   0.150       0.395     0.033           NA         NA    0.981  0.007
+3   0.150       0.394     0.032        0.095      0.009    0.981  0.007
+DONE

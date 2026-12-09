@@ -1,0 +1,16 @@
+       n3           n3_lab    oracle_recall      nearest_dist   
+ Min.   :10.0   Min.   :0.0   Min.   :0.00000   Min.   :0.6706  
+ 1st Qu.:16.0   1st Qu.:2.0   1st Qu.:0.00000   1st Qu.:1.3101  
+ Median :19.0   Median :3.0   Median :0.08117   Median :1.6388  
+ Mean   :18.7   Mean   :3.4   Mean   :0.22882   Mean   :1.8718  
+ 3rd Qu.:21.0   3rd Qu.:5.0   3rd Qu.:0.42293   3rd Qu.:2.3824  
+ Max.   :30.0   Max.   :7.0   Max.   :0.91667   Max.   :3.9125  
+ oracle_overall_acc
+ Min.   :0.6233    
+ 1st Qu.:0.7319    
+ Median :0.8250    
+ Mean   :0.8047    
+ 3rd Qu.:0.8711    
+ Max.   :0.9533    
+mean oracle recall 0.2288241 
+mean n3 18.7  mean labelled 3.4  datasets with 0 labelled 1 

@@ -2,13 +2,13 @@
 
 ## Batch-shift scale and offset mixing (20261209)
 
-Predictions for a new batch were too wide. They were 4 to 6 times wider than needed when the covariates
+Predictions for a new batch were too wide. They were about 4.5 times wider than needed when the covariates
 explained most of the batch effect. There were two causes, and both predate the batch covariates.
 
 * **Slow mixing of a non-identified offset.** The likelihood depends on `mu_k + m_b` only, so a common
   translation of the class means against the batch shifts is located by the priors alone. The one-at-a-time
-  updates explore it very slowly: an effective sample size of 2 to 15 in 500 saved draws, and as low as 4 for
-  `lambda_2`. `batchmixControl(translate_locations = TRUE)` adds an exact Gibbs draw of that translation each
+  updates explore it very slowly: on three simulated datasets, an effective sample size of 2 to 5 in 500 saved
+  draws for a class mean and a shift, and 2 to 79 for `lambda_2`. `batchmixControl(translate_locations = TRUE)` adds an exact Gibbs draw of that translation each
   sweep (Liu & Sabatti, 2000, Biometrika 87(2)). It leaves the posterior unchanged and has nothing to tune. It
   is off by default only so that existing analyses reproduce exactly.
 * **A prior floor on the shift scale.** The default `lambda_2 ~ InvGamma(3, 1)` gives `P(lambda < 0.2)` of
@@ -30,7 +30,10 @@ explained most of the batch effect. There were two causes, and both predate the 
   * Without real covariate structure, the half-normal prior narrowed the intervals slightly, and coverage was
     0.85 to 0.87 against nominal 0.90 (SE about 0.03).
   * The design has seven training batches. With two or three, the scale of the prior will matter more.
-  * See `structured_priors_review_20261209_1256.md` for the full review.
+  * See `structured_priors_review_20261209_1256.md` for the full review, and
+    `structured_priors_audit_20261209_2002.md` for the independent audit that followed. The audit found that
+    `predictNewBatch(X_new = )` is wrong under the half-normal prior (the shift window is not adapted), and
+    that `batch_info` rows can be misaligned through non-automatic row names. Neither is fixed yet.
 * `rTruncNormPositive()` no longer loses precision in the far tail: it returns the excess over the bound
   rather than `mean + sd * z`, which could cancel to zero.
 * The Geweke drivers take the new options. `geweke_sep.cpp` had gone stale (it used the removed `mu_0` and
