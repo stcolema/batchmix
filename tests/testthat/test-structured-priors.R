@@ -32,21 +32,30 @@ test_that("batch_info is aligned to batches and coded as centred columns", {
   expect_equal(unname(colSums(prep$Z)), rep(0, 6))
   expect_equal(stats::sd(prep$Z[, "buffer_age"]), 1)
 
-  # A `batch` column, or row names, put the rows in batch order.
+  # A `batch` column puts the rows in batch order.
   shuffled <- sp_batch_info[c(3, 1, 2, 6, 5, 4), ]
   shuffled$batch <- c(3, 1, 2, 6, 5, 4)
   expect_equal(.prepareBatchInfo(shuffled, rep(1:6, each = 2), 6)$Z, prep$Z)
-  named <- sp_batch_info[c(2, 1, 3:6), ]
-  rownames(named) <- c("B2", "B1", paste0("B", 3:6))
-  by_name <- .prepareBatchInfo(named, rep(paste0("B", 1:6), each = 2), 6)
-  expect_equal(unname(by_name$Z), unname(prep$Z))
+  # Row names left by subsetting are not keys: rows 2 to 7 of a larger table,
+  # in batch order, have names "2" to "7", which overlap the labels 1 to 6.
+  bigger <- rbind(sp_batch_info[1, ], sp_batch_info)
+  sub <- bigger[2:7, ]
+  expect_equal(rownames(sub), as.character(2:7))
+  expect_equal(unname(.prepareBatchInfo(sub, rep(1:6, each = 2), 6)$Z), unname(prep$Z))
+  # Row names that name the batches in another order are ambiguous.
+  reordered <- sp_batch_info[c(2, 1, 3:6), ]
+  expect_error(.prepareBatchInfo(reordered, rep(1:6, each = 2), 6), "ambiguous")
+  # Names agreeing with the positional order are fine.
+  in_order <- sp_batch_info
+  rownames(in_order) <- paste0("B", 1:6)
+  expect_equal(unname(.prepareBatchInfo(in_order, rep(paste0("B", 1:6), each = 2), 6)$Z), unname(prep$Z))
 
   constant <- cbind(sp_batch_info, site = "x")
   expect_warning(.prepareBatchInfo(constant, 1:6, 6), "one level")
   missing <- sp_batch_info
   missing$buffer_age[2] <- NA
   expect_error(.prepareBatchInfo(missing, 1:6, 6), "missing values")
-  expect_error(.prepareBatchInfo(sp_batch_info[1:5, ], 1:6, 6), "one row per batch|no row for batch")
+  expect_error(.prepareBatchInfo(sp_batch_info[1:5, ], 1:6, 6), "one row per batch")
 })
 
 # With the likelihood switched off the whole sweep, new updates included,

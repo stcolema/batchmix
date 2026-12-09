@@ -151,8 +151,10 @@
 #' @param batch_info Optional batch-level covariates that inform which
 #' batches are expected to have similar shifts: a data.frame with one row per
 #' batch (e.g. operator, instrument, reagent lot, buffer age). Rows are
-#' matched to batches by a \code{batch} column if there is one, else by row
-#' names, else taken in the order of \code{sort(unique(batch_vec))}. Factor,
+#' matched to batches by a \code{batch} column if there is one, else taken
+#' in the order of \code{sort(unique(batch_vec))}; row names are not used
+#' (a frame whose row names name the batches in another order is refused as
+#' ambiguous). Factor,
 #' character and logical columns are categorical; numeric columns are
 #' continuous (code a numeric identifier as a factor). With covariates, the
 #' prior centre of batch \eqn{b}'s shift is a regression on them,

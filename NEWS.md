@@ -42,10 +42,21 @@ explained most of the batch effect. There were two causes, and both predate the 
 * The Geweke drivers take the new options. `geweke_sep.cpp` had gone stale (it used the removed `mu_0` and
   did not build); it builds again.
 
-## Batch covariates (20261209)
+## Batch covariates (20261209; experimental, on the `claude/batch-covariates` branch only)
+
+This feature lives on its own branch, not in the main line. The audit (`structured_priors_audit_20261209_2002.md`)
+found that it helps when the covariates really drive the shifts, but that under misspecification 90% predictive
+coverage fell to 0.76 to 0.85, and that a covariate confounded with class composition can absorb within-class
+biology, which no code change can fix. The design is also rank-deficient by construction (rank at most B - 1),
+and independent covariate scales let the prior batch-effect variance grow with each covariate added.
 
 Optional; without them, fits are unchanged (the golden fixtures still match exactly, and no random numbers are
 drawn for the new parameters).
+
+* `batch_info` rows are matched to batches by a `batch` column or by position, never by row names. Row names
+  were used as keys before, so a frame reordered by ordinary subsetting could attach covariates to the wrong
+  batches silently (audit finding M1). Row names that name the batches in another order are now refused as
+  ambiguous.
 
 * **`batch_info`:** a data.frame of batch-level covariates (operator, instrument, reagent lot, buffer age, ...)
   sets the prior centre of each batch's shift through a regression,

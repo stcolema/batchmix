@@ -28,13 +28,22 @@
   if (!is.data.frame(batch_info)) {
     stop("batch_info must be a data.frame with one row per batch.")
   }
+  # Only an explicit `batch` column keys the rows. Row names are not used:
+  # ordinary subsetting or reordering keeps old row positions as names, which
+  # can look like batch labels and would silently attach covariates to the
+  # wrong batches. Names that do name the batches, in an order other than
+  # the positional one, are ambiguous, so they are refused.
+  key <- NULL
   if ("batch" %in% names(batch_info)) {
     key <- as.character(batch_info$batch)
     batch_info$batch <- NULL
-  } else if (.row_names_info(batch_info) > 0) {
-    key <- rownames(batch_info)
-  } else {
-    key <- NULL
+  } else if (.row_names_info(batch_info) > 0 && nrow(batch_info) == B &&
+    setequal(rownames(batch_info), batch_labels) &&
+    !identical(rownames(batch_info), batch_labels)) {
+    stop(
+      "batch_info has row names that name the batches in a different order from its rows' ",
+      "positions, so its alignment is ambiguous. Add a `batch` column naming each row's batch."
+    )
   }
   if (!is.null(key)) {
     if (anyDuplicated(key)) {
@@ -51,7 +60,7 @@
   } else if (nrow(batch_info) != B) {
     stop(
       "batch_info must have one row per batch (", B, "), in the order of ",
-      "sort(unique(batch_vec)), or a `batch` column or row names naming the batches."
+      "sort(unique(batch_vec)), or a `batch` column naming each row's batch."
     )
   }
   if (ncol(batch_info) == 0) {
