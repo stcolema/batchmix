@@ -276,8 +276,10 @@ test_that("the half-normal shift-scale prior and the translation move run, conti
 
 test_that("predictNewBatch(X_new = ) finds a new batch's shift under the half-normal prior", {
   # The fit draws the shifts exactly, so it never adapts m_proposal_window.
-  # Prediction used that unadapted window for the new batch and, in this
-  # setting, missed the shift by 13 to 26 units; it now draws it exactly.
+  # Prediction used that unadapted window for the new batch and missed the
+  # shift by several units; it now draws it exactly. The new batch's labels
+  # are fixed so that its shift is identified; what error remains is
+  # shrinkage of the artificial +1.5 offset towards the prior centre.
   set.seed(4)
   sim <- generateStructuredBatchData(
     n_per_batch = 60, P = 2, batch_info = sp_batch_info,
@@ -289,9 +291,10 @@ test_that("predictNewBatch(X_new = ) finds a new batch's shift under the half-no
     shift_sd_prior_scale = 0.5, verbose = FALSE
   )
   pc <- processMCMCChain(fit, 150)
-  X_new <- sim$data[sim$batch_vec == 2, ] + 1.5
+  in_b2 <- sim$batch_vec == 2
   pr <- predictNewBatch(pc, sim$data, sim$batch_vec,
-    X_new = X_new, n_draws = 5, n_pred_iter = 8, pred_burn = 4
+    X_new = sim$data[in_b2, ] + 1.5, fixed_new = rep(1, sum(in_b2)),
+    labels_new_init = sim$labels[in_b2], n_pred_iter = 8, pred_burn = 4
   )
   expect_lt(max(abs(pr$shift_est - (pc$shift_est[, 2] + 1.5))), 0.5)
 })
