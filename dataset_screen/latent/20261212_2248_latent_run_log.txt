@@ -1,0 +1,39 @@
+exit 0
+
+== d = 5, semi: 260 s for 4 chains x 6000 sweeps
+   split-Rhat: observed-data loglik 1.000, latent loglik 1.732; chains kept 4/4
+   mean observed loglik per chain: -18602, -18603, -18597, -18591
+   accuracy (posterior prob. of true class, mean over unlabelled) 1.000, min 1.000
+   median residual-variance ratio by batch (batch / geometric mean): [0.88 0.96 0.92 0.92 1.06 1.32 0.98 0.96]
+
+== d = 5, unsup: 259 s for 4 chains x 6000 sweeps
+   split-Rhat: observed-data loglik 1.000, latent loglik 1.750; chains kept 4/4
+   mean observed loglik per chain: -18597, -18601, -18602, -18611
+   mean ARI per chain 1.00, 1.00, 1.00, 0.76
+   median residual-variance ratio by batch (batch / geometric mean): [0.88 0.96 0.92 0.92 1.06 1.32 0.98 0.96]
+
+== d = 10, semi: 457 s for 4 chains x 6000 sweeps
+   split-Rhat: observed-data loglik 1.000, latent loglik 1.667; chains kept 4/4
+   mean observed loglik per chain: 67367, 67366, 67364, 67353
+   accuracy (posterior prob. of true class, mean over unlabelled) 0.955, min 0.750
+   median residual-variance ratio by batch (batch / geometric mean): [0.9  0.91 0.91 0.97 1.02 1.25 1.02 1.  ]
+
+== d = 10, unsup: 422 s for 4 chains x 6000 sweeps
+   split-Rhat: observed-data loglik 1.002, latent loglik 2.161; chains kept 4/4
+   mean observed loglik per chain: 67385, 67367, 67368, 67359
+   mean ARI per chain 0.24, 0.47, 0.48, 0.55
+   median residual-variance ratio by batch (batch / geometric mean): [0.9  0.91 0.91 0.97 1.02 1.25 1.02 1.  ]
+
+Metrics on the biological spectra, PC2 and PC3:
+                                eta2_batch         icc       sd_ratio      
+PC                                     PC2   PC3   PC2   PC3      PC2   PC3
+data                                                                       
+Authors' correction                   0.32  0.17  0.23  0.39     0.65  0.30
+Latent model d=10, semi               0.04  0.04  0.37  0.56     0.55  0.24
+Latent model d=10, unsup              0.02  0.03  0.38  0.56     0.55  0.23
+Latent model d=5, semi                0.12  0.13  0.35  0.49     0.57  0.25
+Latent model d=5, unsup               0.11  0.13  0.36  0.50     0.57  0.25
+PCA + batchmix, semi-supervised       0.07  0.05  0.45  0.59     0.45  0.19
+Uncorrected                           0.70  0.94  0.01 -0.07     1.00  1.00
+
+[exited with code 0]
