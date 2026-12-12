@@ -7,3 +7,4 @@
 ^vignettes/figure$
 ^Rplots\.pdf$
 ^inst/experiments$
+^dataset_screen$
