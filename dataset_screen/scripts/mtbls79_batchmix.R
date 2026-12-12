@@ -111,6 +111,14 @@ cat(sprintf("\nUnsupervised: ARI vs (cow, sheep, QC) = %.3f; clusters found = %d
   ari(pooled_unsup$pred, truth), length(unique(pooled_unsup$pred))))
 print(table(truth = cls, cluster = pooled_unsup$pred))
 
+# Each unsupervised chain on its own: which partition did it settle in?
+for (i in seq_along(fit_unsup)) {
+  pc_i <- processMCMCChain(fit_unsup[[i]], burn)
+  ll <- mean(fit_unsup[[i]]$complete_likelihood[-seq_len(burn / thin)])
+  cat(sprintf("\nUnsupervised chain %d: mean complete-data log-likelihood %.0f, ARI vs class %.2f\n", i, ll, ari(pc_i$pred, truth)))
+  print(table(group = interaction(cls, ifelse(batch %in% 7:8, "batches 7-8", "batches 1-6"), sep = ", "), cluster = pc_i$pred))
+}
+
 # Co-clustering certainty for the unsupervised fit: each item's mean posterior
 # probability of sharing a cluster with the members of its point-estimate cluster.
 alloc_draws <- do.call(rbind, lapply(fit_unsup, function(f) {
@@ -196,7 +204,7 @@ fig1 <- ggplot(d1, aes(batch, value, colour = class, shape = class)) +
   facet_grid(PC ~ data, scales = "free_y") +
   scale_colour_manual(values = class_col, name = NULL) + scale_shape_manual(values = class_shape, name = NULL) +
   labs(x = "Batch", y = "Score",
-    title = "Batch offsets on PC2 disappear after batchmix correction",
+    title = "Batch offsets on PC2 and PC3 (mainly batches 7 and 8) are removed by batchmix",
     subtitle = sprintf("MTBLS79, first three of the %d PCs fitted. PC1 = %.0f%%, PC2 = %.0f%%, PC3 = %.0f%% of variance (uncorrected).",
       n_pc, 100 * ve[1], 100 * ve[2], 100 * ve[3]))
 ggsave(out("fig1_scores_by_batch.png"), fig1, width = 9, height = 6.5, dpi = 200, bg = "white")
@@ -206,7 +214,7 @@ fig2 <- ggplot(dd, aes(PC1, PC2, colour = class, shape = class)) +
   geom_point(size = 1.6, alpha = 0.85) +
   facet_wrap(~data, nrow = 1) +
   scale_colour_manual(values = class_col, name = NULL) + scale_shape_manual(values = class_shape, name = NULL) +
-  labs(title = "Corrected data: species separate on PC1, batch spread on PC2 is removed",
+  labs(title = "Corrected data: species separate on PC1; the batch 7-8 offset on PC2 is removed",
     subtitle = "batchmix output is each item's posterior-mean batch-free signal, so it is shrunk towards its class mean")
 ggsave(out("fig2_pc1_pc2.png"), fig2, width = 9, height = 3.8, dpi = 200, bg = "white")
 
@@ -252,7 +260,7 @@ fig5 <- (plotLikelihoods(fit_semi, burn = burn) + labs(title = "Semi-supervised"
   (plotLikelihoods(fit_unsup, burn = burn) + labs(title = "Unsupervised", x = "Iteration", y = NULL))
 ggsave(out("fig5_traces.png"), fig5, width = 9, height = 3.4, dpi = 200, bg = "white")
 
-saveRDS(list(Y = Y, meta = meta, fixed_semi = fixed_semi, pooled_semi = pooled_semi,
+saveRDS(list(fit_semi = fit_semi, fit_unsup = fit_unsup, Y = Y, meta = meta, fixed_semi = fixed_semi, pooled_semi = pooled_semi,
   pooled_unsup = pooled_unsup, Y_bm_semi = Y_bm_semi, Y_bm_unsup = Y_bm_unsup, metrics = met, ppc = ppc),
   out("results.rds"))
 cat("\nDone.\n")

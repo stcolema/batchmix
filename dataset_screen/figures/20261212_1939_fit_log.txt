@@ -1,0 +1,115 @@
+Variance explained by PC1-5: 29.5%, 17.0%, 11.1%, 6.1%, 3.9% (total 67.6%)
+Labelled items by class and batch (semi-supervised):
+           batch
+class       1 2 3 4 5 6 7 8
+  Cow       2 2 2 1 1 2 2 2
+  Sheep     2 2 2 2 1 1 2 2
+  Pooled QC 7 4 4 4 5 5 5 4
+Sampling time: 1 mins 
+
+== Semi-supervised fit ==
+<batchmix fit list> 4 chains, type = MVN, semi-supervised
+  N = 172, P = 5, K_max = 3, B = 8
+  n_iter = 20000, thin = 20
+
+4 chains run. Convergence (rank-normalized split-Rhat on complete_likelihood, post burn-in): Rhat = 1.002 (bulk = 1.002, tail = 1.000), ESS bulk = 631, ESS tail = 1149.
+Best chain by mean BIC: #4 (use getBestChain() to extract it). 
+
+Use summary() for more detail, or getBestChain()/processMCMCChains() to continue.
+
+== Unsupervised fit ==
+<batchmix fit list> 4 chains, type = MVN, unsupervised
+  N = 172, P = 5, K_max = 3, B = 8
+  n_iter = 20000, thin = 20
+
+4 chains run. Convergence (rank-normalized split-Rhat on complete_likelihood, post burn-in): Rhat = 2.039 (bulk = 2.039, tail = 1.300), ESS bulk = 5, ESS tail = 37. Rhat > 1.01: these chains have likely NOT converged/mixed. A longer chain sometimes helps, but persistent disagreement between chains (especially unsupervised, well-separated clusters) is often a sign that one or more chains are stuck in a different, worse-fitting local optimum rather than merely under-run - re-fitting with more chains (more chances at least one finds the better mode) is usually more effective than simply lengthening the run.
+Best chain by mean BIC: #3 (use getBestChain() to extract it). 
+
+Use summary() for more detail, or getBestChain()/processMCMCChains() to continue.
+
+Semi-supervised: accuracy on 106 unlabelled items = 1.000; min P(true class) = 1.000
+Semi-supervised confusion (unlabelled items):
+           predicted
+truth       Cow Sheep Pooled QC
+  Cow        52     0         0
+  Sheep       0    54         0
+  Pooled QC   0     0         0
+
+Unsupervised: ARI vs (cow, sheep, QC) = 1.000; clusters found = 3
+           cluster
+truth        1  2  3
+  Cow        0 66  0
+  Sheep      0  0 68
+  Pooled QC 38  0  0
+
+Unsupervised chain 1: mean complete-data log-likelihood -2410, ARI vs class 0.65
+                        cluster
+group                     1  2
+  Cow, batches 1-6        0 50
+  Sheep, batches 1-6     49  0
+  Pooled QC, batches 1-6 29  0
+  Cow, batches 7-8        0 16
+  Sheep, batches 7-8     19  0
+  Pooled QC, batches 7-8  9  0
+
+Unsupervised chain 2: mean complete-data log-likelihood -2097, ARI vs class 1.00
+                        cluster
+group                     1  2  3
+  Cow, batches 1-6        0  0 50
+  Sheep, batches 1-6     49  0  0
+  Pooled QC, batches 1-6  0 29  0
+  Cow, batches 7-8        0  0 16
+  Sheep, batches 7-8     19  0  0
+  Pooled QC, batches 7-8  0  9  0
+
+Unsupervised chain 3: mean complete-data log-likelihood -2096, ARI vs class 1.00
+                        cluster
+group                     1  2  3
+  Cow, batches 1-6        0  0 50
+  Sheep, batches 1-6     49  0  0
+  Pooled QC, batches 1-6  0 29  0
+  Cow, batches 7-8        0  0 16
+  Sheep, batches 7-8     19  0  0
+  Pooled QC, batches 7-8  0  9  0
+
+Unsupervised chain 4: mean complete-data log-likelihood -2387, ARI vs class 0.44
+                        cluster
+group                     1  3
+  Cow, batches 1-6       50  0
+  Sheep, batches 1-6     49  0
+  Pooled QC, batches 1-6  0 29
+  Cow, batches 7-8       16  0
+  Sheep, batches 7-8     19  0
+  Pooled QC, batches 7-8  0  9
+
+Batch and replicate metrics on the biological spectra:
+                      data  PC eta2_batch    icc sd_ratio
+               Uncorrected PC1     0.0339  0.949     1.00
+               Uncorrected PC2     0.7034  0.012     1.00
+               Uncorrected PC3     0.9438 -0.068     1.00
+               Uncorrected PC4     0.0084  0.980     1.00
+               Uncorrected PC5     0.0376  0.844     1.00
+       Authors' correction PC1     0.0132  0.974     0.96
+       Authors' correction PC2     0.3246  0.232     0.65
+       Authors' correction PC3     0.1664  0.390     0.30
+       Authors' correction PC4     0.0493  0.946     1.00
+       Authors' correction PC5     0.0626  0.810     1.00
+ batchmix, semi-supervised PC1     0.0055  0.976     0.85
+ batchmix, semi-supervised PC2     0.0662  0.448     0.45
+ batchmix, semi-supervised PC3     0.0466  0.594     0.19
+ batchmix, semi-supervised PC4     0.0347  0.965     0.81
+ batchmix, semi-supervised PC5     0.0397  0.871     0.82
+    batchmix, unsupervised PC1     0.0056  0.976     0.86
+    batchmix, unsupervised PC2     0.0676  0.444     0.45
+    batchmix, unsupervised PC3     0.0503  0.586     0.19
+    batchmix, unsupervised PC4     0.0360  0.964     0.81
+    batchmix, unsupervised PC5     0.0401  0.871     0.83
+
+PPC (semi-supervised): 2 of 80 per-batch statistics outside their 90% intervals
+ stat  PC batch observed    lower     upper
+   sd PC3     5 4.478876 4.529808  6.033522
+   sd PC2     6 9.058780 9.167406 11.364775
+
+Max R-hat: batch-shift levels 1.00, contrasts 1.005
+
+Done.
