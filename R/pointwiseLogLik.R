@@ -45,7 +45,9 @@
 #' Items whose label is observed (semi-supervised fits, \code{fixed}) contribute
 #' the joint density of their data and of that label,
 #' \eqn{\log w_{b y_n} f(x_n \mid \cdot)}, as in the observed-data
-#' log-likelihood the sampler records. They are not comparable with items whose
+#' log-likelihood the sampler records; for a fit with
+#' \code{labels_inform_weights = FALSE} they contribute
+#' \eqn{\log f(x_n \mid \cdot)} alone, again as the sampler does. They are not comparable with items whose
 #' label is summed out; for leave-one-out comparison of models with different
 #' sets of labelled items, use the unlabelled items only.
 #'
@@ -308,11 +310,13 @@ pointwiseLogLik <- function(object, X, batch_vec, burn = NULL, fixed = NULL) {
         comp[, k] <- log(w[k]) + dens
       }
       value <- .batchmixLogSumExp(comp)
-      # an observed label is data: the joint density at that label
+      # an observed label is data: the joint density at that label, or with
+      # labels_inform_weights = FALSE the density alone
       lab <- fixed[items]
       if (any(lab)) {
         z <- ch$samples[r, items[lab]] + 1
         value[lab] <- comp[cbind(which(lab), z)]
+        if (isFALSE(ch$labels_inform_weights)) value[lab] <- value[lab] - log(w[z])
       }
       ll[i, items] <- value
     }

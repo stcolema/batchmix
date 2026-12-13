@@ -11,7 +11,8 @@
   the unlabelled items' allocations and describe those items, and the observed log-likelihood drops the
   labelled items' log-weight terms. A batch with no unlabelled items has its proportions from the prior
   alone. With no labelled items the two settings give identical fits. `continueChain()` keeps the setting;
-  `predictNewBatch()` needs no change, since the new batch has no labelled items.
+  `predictNewBatch()` needs no change, since the new batch has no labelled items. `pointwiseLogLik()` follows the
+  same rule for labelled items, so its row sums still equal the recorded observed log-likelihood.
 
 ## Fixed reference for the empirical-Bayes prior (20261213)
 

@@ -78,7 +78,9 @@ no observed coordinate contributes 0.
 Items whose label is observed (semi-supervised fits, \code{fixed}) contribute
 the joint density of their data and of that label,
 \eqn{\log w_{b y_n} f(x_n \mid \cdot)}, as in the observed-data
-log-likelihood the sampler records. They are not comparable with items whose
+log-likelihood the sampler records; for a fit with
+\code{labels_inform_weights = FALSE} they contribute
+\eqn{\log f(x_n \mid \cdot)} alone, again as the sampler does. They are not comparable with items whose
 label is summed out; for leave-one-out comparison of models with different
 sets of labelled items, use the unlabelled items only.
 

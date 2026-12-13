@@ -83,3 +83,29 @@ test_that("a batch with no unlabelled items is handled, and the option survives 
   cont <- continueChain(fit, X, fixed = fixed, batch_vec = batch, n_iter = 40)
   expect_false(cont$labels_inform_weights)
 })
+
+test_that("pointwiseLogLik drops the labelled items' log-weights with the option off", {
+  set.seed(9)
+  N <- 80
+  batch <- rep(1:2, each = 40)
+  cl <- rbinom(N, 1, 0.4)
+  X <- cbind(rnorm(N, 4 * cl), rnorm(N, -4 * cl))
+  fixed <- as.integer(runif(N) < 0.3)
+  labels <- ifelse(fixed == 1, cl + 1, 1)
+  fit <- fitBatchMix(X, n_chains = 1, n_iter = 60, thin = 2, batch_vec = batch, type = "MVT",
+    K_max = 2, verbose = FALSE, fixed = fixed, initial_labels = labels,
+    labels_inform_weights = FALSE)[[1]]
+  off <- pointwiseLogLik(fit, X, batch, burn = 0, fixed = fixed)
+  on_fit <- fit
+  on_fit$labels_inform_weights <- NULL
+  on <- pointwiseLogLik(on_fit, X, batch, burn = 0, fixed = fixed)
+  lab <- which(fixed == 1)
+  draws <- seq_len(nrow(off))
+  logw <- t(vapply(draws, function(r) {
+    log(fit$w_batch[cbind(batch[lab], fit$samples[r, lab] + 1, r)])
+  }, numeric(length(lab))))
+  expect_equal(unname(on[, lab] - off[, lab]), unname(logw), tolerance = 1e-10)
+  expect_equal(unname(on[, -lab]), unname(off[, -lab]))
+  # and the row sums are the observed log-likelihood the sampler records
+  expect_equal(rowSums(off), as.numeric(fit$observed_likelihood)[draws], tolerance = 1e-8)
+})
