@@ -1,5 +1,16 @@
 # batchmix 3.0.0
 
+## Fixed reference for the empirical-Bayes prior (20261213)
+
+* New argument `prior_reference = list(location, covariance)` for `runBatchMix()`, `fitBatchMix()` and
+  `batchSemiSupervisedMixtureModel()`, MVN and MVT only. The cluster-mean prior centre, the inverse-Wishart
+  scale and the batch-shift scale `delta^2` are normally derived from `colMeans(X)` and `cov(X)`; with this
+  argument they are derived, by the same formulas, from the reference instead, so the prior no longer
+  depends on the data. It exists for simulation-based calibration, which needs data simulated under a fixed
+  prior to be fitted under that same prior. Fits without it are unchanged. `continueChain()` keeps the
+  reference; `predictNewBatch()` refuses fits made with it, because it re-derives `delta^2` from the
+  training data.
+
 ## Batch-shift scale and offset mixing (20261209)
 
 Predictions for a new batch were too wide and their point estimates poorly located. There were two causes.

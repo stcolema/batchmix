@@ -199,6 +199,7 @@ continueChain <- function(mcmc_output,
     column_type = mcmc_output$column_type,
     censor_code = mcmc_output$censor_code,
     shift_sd_prior_scale = mcmc_output$shift_sd_prior_scale,
+    prior_reference = mcmc_output$prior_reference,
     verbose = FALSE,
     .warm_start = list(state = state)
   )

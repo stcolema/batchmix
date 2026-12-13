@@ -141,6 +141,7 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             pp_mu_prior_sd = 10.0,
                                             kappa = 0.01,
                                             shift_sd_prior_scale = NULL,
+                                            prior_reference = NULL,
                                             # -- MVN_MIXED-only --
                                             column_type = NULL,
                                             censor_code = NULL,
@@ -415,6 +416,26 @@ batchSemiSupervisedMixtureModel <- function(X,
   }
   translate_locations <- isTRUE(control$translate_locations)
 
+  if (!is.null(prior_reference)) {
+    if (!type %in% c("MVN", "MVT")) {
+      stop("prior_reference is only available for type = 'MVN' or 'MVT'.")
+    }
+    if (!is.list(prior_reference)) {
+      stop("prior_reference must be NULL or a list with elements location and covariance.")
+    }
+    loc <- prior_reference$location
+    cv <- prior_reference$covariance
+    if (!is.numeric(loc) || length(loc) != P || any(!is.finite(loc))) {
+      stop("prior_reference$location must be a finite numeric vector of length ncol(X).")
+    }
+    if (!is.matrix(cv) || !all(dim(cv) == P) || any(!is.finite(cv)) ||
+      !isSymmetric(unname(cv), tol = 1e-8) ||
+      min(eigen(cv, symmetric = TRUE, only.values = TRUE)$values) <= 0) {
+      stop("prior_reference$covariance must be a finite, symmetric, positive-definite ncol(X) x ncol(X) matrix.")
+    }
+    prior_reference <- list(location = as.numeric(loc), covariance = unname(cv))
+  }
+
   initial_parameters <- prepareInitialParameters(
     initial_class_means,
     initial_class_covariance,
@@ -480,6 +501,10 @@ batchSemiSupervisedMixtureModel <- function(X,
   )
   if (!is.null(shift_sd_prior_scale)) extra_args$shift_sd_prior_scale <- shift_sd_prior_scale
   if (translate_locations) extra_args$translate_locations <- TRUE
+  if (!is.null(prior_reference)) {
+    extra_args$prior_location <- prior_reference$location
+    extra_args$prior_covariance <- prior_reference$covariance
+  }
 
   # Pull samples from the mixture model
   if (type == "MVN") {
@@ -712,6 +737,7 @@ batchSemiSupervisedMixtureModel <- function(X,
   mcmc_output$sample_m_scale <- sample_m_scale
   if (!is.null(shift_sd_prior_scale)) mcmc_output$shift_sd_prior_scale <- shift_sd_prior_scale
   if (translate_locations) mcmc_output$translate_locations <- TRUE
+  if (!is.null(prior_reference)) mcmc_output$prior_reference <- prior_reference
 
   # A thin S3 wrapper (this is still a plain list - every existing `$`
   # access keeps working unchanged) so the console shows a short

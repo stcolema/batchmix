@@ -1036,6 +1036,18 @@ void mvnSampler::interactionMetropolis() {
   }
 };
 
+void mvnSampler::setPriorReference(const arma::vec& location, const arma::mat& global_cov) {
+  if(location.n_elem != P || global_cov.n_rows != P || global_cov.n_cols != P) {
+    Rcpp::stop("prior_reference must have a location of length P and a P x P covariance.");
+  }
+  // The same formulas as the constructor, applied to the reference.
+  xi = location;
+  scale = global_cov / std::pow(K, 2.0 / (double) P);
+  delta_2 = arma::accu(global_cov.diag()) / (double) P;
+  batch_shift_prior_precision = 1.0 / (delta_2 * lambda_2);
+  t = 1.0 / (delta_2 * m_scale);
+}
+
 void mvnSampler::updateBatchCorrectedData() {
 
   // Posterior mean of each item's latent batch-free signal under the

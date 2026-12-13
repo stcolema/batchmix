@@ -275,6 +275,12 @@ public:
   virtual void sampleFromPriors() override;
   virtual arma::vec itemLogLikelihood(arma::vec x, arma::uword b) override;
 
+  // Replace the empirical-Bayes hyperparameters, which the constructor
+  // derives from X's column means and covariance, by ones derived the same
+  // way from a fixed reference location and covariance. For simulation-based
+  // calibration, where the prior must not depend on the simulated data.
+  void setPriorReference(const arma::vec& location, const arma::mat& global_cov);
+
 };
 
 #endif /* MVNSAMPLER_H */

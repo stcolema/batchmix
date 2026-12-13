@@ -169,6 +169,18 @@
 #' prior, \eqn{\lambda} is drawn with the shifts integrated out and the
 #' shifts are then drawn exactly. This avoids the funnel between a small
 #' \eqn{\lambda} and the shifts that traps one-at-a-time updates.
+#' @param prior_reference \code{NULL} (the default) or a list with
+#' elements \code{location} (a P-vector) and \code{covariance} (a P x P
+#' symmetric positive-definite matrix). The cluster-mean prior centre
+#' \eqn{\xi}, the inverse-Wishart scale and the batch-shift scale
+#' \eqn{\delta^2} are empirical-Bayes: by default they are derived from
+#' \code{colMeans(X)} and \code{cov(X)}. A list here derives them, by the
+#' same formulas, from \code{location} and \code{covariance} instead, so
+#' the prior no longer depends on \code{X}. This is needed for
+#' simulation-based calibration, where data simulated from a fixed prior must
+#' be fitted under that same prior; for ordinary use leave it \code{NULL}.
+#' Only for \code{type = "MVN"} or \code{"MVT"}; \code{predictNewBatch()}
+#' does not support it.
 #' @param batch_weight_prior One of \code{"partial_pooling"},
 #' \code{"global"} or \code{"gp"}, controlling whether/how mixture weights
 #' vary by batch. The default, \code{NULL}, means \code{"partial_pooling"}
@@ -433,6 +445,7 @@ runBatchMix <- function(X,
                         pp_mu_prior_sd = 10.0,
                         kappa = 0.01,
                         shift_sd_prior_scale = NULL,
+                        prior_reference = NULL,
                         # -- MVN_MIXED-only --
                         column_type = NULL,
                         censor_code = NULL,
@@ -536,7 +549,8 @@ runBatchMix <- function(X,
     pp_tau2_rate = pp_tau2_rate,
     pp_mu_prior_sd = pp_mu_prior_sd,
     kappa = kappa,
-    shift_sd_prior_scale = shift_sd_prior_scale
+    shift_sd_prior_scale = shift_sd_prior_scale,
+    prior_reference = prior_reference
   )
 
   mcmc_out

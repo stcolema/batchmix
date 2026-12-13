@@ -77,6 +77,11 @@ struct ChainSettings {
   double shift_sd_prior_scale;
   bool translate_locations;
 
+  // Fixed reference for the empirical-Bayes hyperparameters (see
+  // mvnSampler::setPriorReference()); empty to derive them from X.
+  arma::vec prior_location;
+  arma::mat prior_covariance;
+
   // Sampler state to resume from (see continueChain()); empty to start
   // from the defaults.
   Rcpp::List warm_start;
@@ -109,6 +114,8 @@ struct ChainSettings {
     s_scale_proposal_window(Rcpp::as<double>(settings["s_scale_proposal_window"])),
     shift_sd_prior_scale(settings.containsElementNamed("shift_sd_prior_scale") ? Rcpp::as<double>(settings["shift_sd_prior_scale"]) : 0.0),
     translate_locations(settings.containsElementNamed("translate_locations") && Rcpp::as<bool>(settings["translate_locations"])),
+    prior_location(settings.containsElementNamed("prior_location") ? Rcpp::as<arma::vec>(settings["prior_location"]) : arma::vec()),
+    prior_covariance(settings.containsElementNamed("prior_covariance") ? Rcpp::as<arma::mat>(settings["prior_covariance"]) : arma::mat()),
     warm_start(Rcpp::as<Rcpp::List>(settings["warm_start"])) {}
 };
 
@@ -314,6 +321,10 @@ Rcpp::List runSemisupervisedChain(
   extras.allocate(n_saved, K);
 
   s.kappa = cs.kappa;
+  // Before sampleFromPriors(), so the initial draws use the reference too.
+  if(cs.prior_location.n_elem > 0) {
+    s.setPriorReference(cs.prior_location, cs.prior_covariance);
+  }
   s.shift_sd_prior_scale = cs.shift_sd_prior_scale;
   s.translate_locations = cs.translate_locations;
   s.sampleFromPriors();

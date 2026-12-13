@@ -443,6 +443,10 @@ predictNewBatch <- function(processed_chain, X, batch_vec = NULL, new_batch_coor
   if (is.null(processed_chain$mean_est)) {
     stop("processed_chain must be the output of processMCMCChain() (burn-in applied, point estimates computed).")
   }
+  if (!is.null(processed_chain$prior_reference)) {
+    stop("predictNewBatch() does not support fits made with prior_reference: it re-derives the ",
+         "shift prior's scale from the training data.")
+  }
   if (!is.null(X_new)) {
     if (isTRUE(processed_chain$include_interaction)) {
       stop(
