@@ -59,6 +59,7 @@ batchSemiSupervisedMixtureModel(
   kappa = 0.01,
   shift_sd_prior_scale = NULL,
   prior_reference = NULL,
+  labels_inform_weights = TRUE,
   column_type = NULL,
   censor_code = NULL,
   ...
@@ -398,6 +399,23 @@ simulation-based calibration, where data simulated from a fixed prior must
 be fitted under that same prior; for ordinary use leave it \code{NULL}.
 Only for \code{type = "MVN"} or \code{"MVT"}; \code{predictNewBatch()}
 does not support it.}
+
+\item{labels_inform_weights}{Logical. If \code{TRUE} (the default),
+labelled items (\code{fixed = 1}) count towards the class proportions,
+global or batch-specific, as well as towards the class and batch
+parameters. That is right when the labelled items are a random subset of
+their batch. If they were chosen because of their class, such as control
+samples added to each batch, their share of a batch says nothing about
+the class mix of the other items, and counting them biases the
+proportions towards their class. \code{FALSE} then excludes them from the
+proportions: they enter only through the class-conditional density
+\eqn{p(x | c)}, the proportions describe the unlabelled items, and the
+reported observed log-likelihood drops the labelled items' log-weight
+terms. This is the usual treatment of separate (class-conditional)
+sampling of labelled data (Hosmer, 1973, Biometrics 29:761-770; Saerens,
+Latinne & Decaestecker, 2002, Neural Computation 14:21-41).
+\code{predictNewBatch()} needs no change: the new batch has no labelled
+items.}
 
 \item{column_type}{Only used if \code{type} is 'MVN_MIXED': a P-vector, 0
 for a continuous column, 1 for a binary column observed via a probit

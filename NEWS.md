@@ -1,5 +1,18 @@
 # batchmix 3.0.0
 
+## Labelled items chosen by class (20261213)
+
+* New argument `labels_inform_weights` for `runBatchMix()`, `fitBatchMix()` and
+  `batchSemiSupervisedMixtureModel()`, all types. By default (`TRUE`) labelled items count towards the class
+  proportions, global or batch-specific, which is right when they are a random subset of their batch. When
+  they were chosen because of their class, such as control samples added to every batch, their share of a
+  batch says nothing about the class mix of the other items, and counting them pulls the proportions
+  towards their class. With `FALSE` they enter only through `p(x | class)`: the proportions are updated from
+  the unlabelled items' allocations and describe those items, and the observed log-likelihood drops the
+  labelled items' log-weight terms. A batch with no unlabelled items has its proportions from the prior
+  alone. With no labelled items the two settings give identical fits. `continueChain()` keeps the setting;
+  `predictNewBatch()` needs no change, since the new batch has no labelled items.
+
 ## Fixed reference for the empirical-Bayes prior (20261213)
 
 * New argument `prior_reference = list(location, covariance)` for `runBatchMix()`, `fitBatchMix()` and

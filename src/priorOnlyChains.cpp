@@ -279,6 +279,7 @@ Rcpp::List gpWeightChain(
   s.labels = arma::zeros<arma::uvec>(0);
   s.batch_vec = arma::zeros<arma::uvec>(0);
   s.N_b = arma::zeros<arma::uvec>(B);
+  s.N_b_weights = s.N_b;
   s.members = arma::zeros<arma::umat>(0, K);
 
   cube eta_trace(B, K, n_iter);

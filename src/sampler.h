@@ -235,6 +235,17 @@ public:
   //     plain, funnel-prone joint update an earlier version of this fix
   //     used.
   arma::uword weight_prior_type = 0;
+
+  // Whether labelled (fixed) items count towards the class proportions w /
+  // w_batch. TRUE (the default) treats labelled items as a random subset of
+  // their batch. FALSE suits labelled items chosen because of their class
+  // (e.g. control samples added to a batch): they then enter the model only
+  // through p(x | class), the proportions describe the unlabelled items, and
+  // N_b_weights holds each batch's number of unlabelled items. Set with
+  // setLabelsInformWeights(), never directly.
+  bool labels_inform_weights = true;
+  arma::uvec N_b_weights;
+  void setLabelsInformWeights(bool value);
   bool sample_gp_hyperparameters = false;
 
   // =============================================================================

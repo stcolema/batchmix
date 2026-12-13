@@ -65,6 +65,7 @@ sampler::sampler(
     for(uword b = 0; b < B; b++){
       N_b(b) = sum(batch_vec == b);
     }
+    N_b_weights = N_b;
 
     // Weights
     // double x, y;
@@ -162,9 +163,19 @@ void sampler::updateWeights(){
     return;
   }
 
+  // The counts that inform w: every item, or only the unlabelled ones (see
+  // setLabelsInformWeights()). N_k itself stays the count over all items,
+  // since the class parameters use it.
+  arma::uvec n_weight = N_k;
+  if(!labels_inform_weights) {
+    for (uword k = 0; k < K; k++) {
+      n_weight(k) = accu((labels == k) % (fixed == 0));
+    }
+  }
+
   for (uword k = 0; k < K; k++) {
     // Update weights by sampling from a Gamma distribution
-    a  = concentration(k) + (double) N_k(k);
+    a  = concentration(k) + (double) n_weight(k);
     w(k) = randg( distr_param(a, 1.0) );
   }
 
@@ -208,8 +219,10 @@ void sampler::updateAllocation() {
     // w_{y_n} f(x_n|theta_{y_n}) = comp_prob(labels(n)), not a
     // marginalisation that also (wrongly) weighs in every other component
     // the item is known not to belong to.
+    // When labelled items do not inform the proportions (see
+    // setLabelsInformWeights()) the contribution is f(x_n|theta_{y_n}) alone.
     if(fixed(n) == 1) {
-      observed_likelihood += comp_prob(labels(n));
+      observed_likelihood += labels_inform_weights ? comp_prob(labels(n)) : ll(labels(n));
     } else {
       max_comp_prob = max(comp_prob);
       if(!std::isfinite(max_comp_prob)) {
@@ -525,10 +538,30 @@ arma::mat sampler::computeBatchClassCounts() {
   mat count_bk(B, K, fill::zeros);
   for(uword b = 0; b < B; b++) {
     for(uword k = 0; k < K; k++) {
-      count_bk(b, k) = (double) accu((batch_vec == b) % (labels == k));
+      if(labels_inform_weights) {
+        count_bk(b, k) = (double) accu((batch_vec == b) % (labels == k));
+      } else {
+        count_bk(b, k) = (double) accu((batch_vec == b) % (labels == k) % (fixed == 0));
+      }
     }
   }
   return count_bk;
+};
+
+// Labelled items chosen because of their class carry no information about
+// the class mix of their batch: under such (case-control) sampling their
+// likelihood is p(x | class) and the mixing proportions describe the
+// unlabelled items only. The weight updates then use the unlabelled items'
+// counts, and the batch sizes N_b_weights in place of N_b. fixed never
+// changes during a chain, so N_b_weights is computed once here.
+void sampler::setLabelsInformWeights(bool value) {
+  labels_inform_weights = value;
+  N_b_weights = N_b;
+  if(!value) {
+    for(uword b = 0; b < B; b++) {
+      N_b_weights(b) = accu((batch_vec == b) % (fixed == 0));
+    }
+  }
 };
 
 // =============================================================================
@@ -623,7 +656,7 @@ void sampler::setWarmStartState(const Rcpp::List& state) {
 };
 
 void sampler::updateSimplexFromLogits() {
-  vec N_b_d = conv_to<vec>::from(N_b);
+  vec N_b_d = conv_to<vec>::from(N_b_weights);
 
   for(uword b = 0; b < B; b++) {
     double lse = logSumExpRow(eta_logit, b);
@@ -636,9 +669,14 @@ void sampler::updateSimplexFromLogits() {
 
   // Keep the single global weight vector w in sync as the N_b-weighted
   // average across batches, for any code that still reads w directly.
+  // Weighted by the items that inform the weights, or by all items if every
+  // item is labelled.
+  if(accu(N_b_d) == 0.0) {
+    N_b_d = conv_to<vec>::from(N_b);
+  }
   vec w_avg(K, fill::zeros);
   for(uword k = 0; k < K; k++) {
-    w_avg(k) = accu(N_b_d % w_batch.col(k)) / (double) N;
+    w_avg(k) = accu(N_b_d % w_batch.col(k)) / accu(N_b_d);
   }
   w = w_avg;
 };
@@ -663,7 +701,7 @@ void sampler::updateSimplexFromLogits() {
 void sampler::updateGPWeights() {
 
   mat count_bk = computeBatchClassCounts();
-  vec N_b_d = conv_to<vec>::from(N_b);
+  vec N_b_d = conv_to<vec>::from(N_b_weights);
   vec ones_B = ones<vec>(B);
   // Sigma^-1 * v == solve(L', solve(L, v)) exactly, via triangular solves
   // against the Cholesky factor - never Sigma's explicit inverse; see
@@ -705,7 +743,7 @@ void sampler::updateGPWeights() {
   if(use_pg) {
     // d_b = eta_b0 - eta_b1 is the only function of the logits in the
     // likelihood: w_b0 = 1 / (1 + exp(-d_b)), so the counts are binomial in
-    // logit(w_b0). With omega_b ~ PG(N_b, d_b), d | omega is Gaussian with
+    // logit(w_b0) (N_b: N_b_weights). With omega_b ~ PG(N_b, d_b), d | omega is Gaussian with
     // precision Sigma_d^-1 + diag(omega), Sigma_d = 2 Sigma (the two classes
     // have independent GP priors with the same covariance), prior mean
     // gp_beta(0) - gp_beta(1) and linear term kappa_b = n_b0 - N_b / 2. The
@@ -715,7 +753,7 @@ void sampler::updateGPWeights() {
     vec d = eta_logit.col(0) - eta_logit.col(1);
     vec omega(B);
     for(uword b = 0; b < B; b++) {
-      omega(b) = rpgInt(N_b(b), d(b));
+      omega(b) = rpgInt(N_b_weights(b), d(b));
     }
     vec kappa_b = count_bk.col(0) - 0.5 * N_b_d;
     mat L_inv = arma::solve(L, arma::eye<mat>(B, B));
@@ -920,7 +958,7 @@ void sampler::updateGPWeights() {
 void sampler::updatePartialPoolingWeights() {
 
   mat count_bk = computeBatchClassCounts();
-  vec N_b_d = conv_to<vec>::from(N_b);
+  vec N_b_d = conv_to<vec>::from(N_b_weights);
 
   // The likelihood (multinomial counts) and the exchangeable prior both
   // factorise over batches, so each batch's entries are updated by their own
@@ -1088,7 +1126,7 @@ double sampler::gpTau2LogPrior(double tau2) const {
 void sampler::gpHyperparameterMetropolis() {
 
   mat count_bk = computeBatchClassCounts();
-  vec N_b_d = conv_to<vec>::from(N_b);
+  vec N_b_d = conv_to<vec>::from(N_b_weights);
 
   double log_tau2_current = std::log(gp_tau2),
     log_length_scale_current = std::log(gp_length_scale);

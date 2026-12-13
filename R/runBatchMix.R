@@ -181,6 +181,22 @@
 #' be fitted under that same prior; for ordinary use leave it \code{NULL}.
 #' Only for \code{type = "MVN"} or \code{"MVT"}; \code{predictNewBatch()}
 #' does not support it.
+#' @param labels_inform_weights Logical. If \code{TRUE} (the default),
+#' labelled items (\code{fixed = 1}) count towards the class proportions,
+#' global or batch-specific, as well as towards the class and batch
+#' parameters. That is right when the labelled items are a random subset of
+#' their batch. If they were chosen because of their class, such as control
+#' samples added to each batch, their share of a batch says nothing about
+#' the class mix of the other items, and counting them biases the
+#' proportions towards their class. \code{FALSE} then excludes them from the
+#' proportions: they enter only through the class-conditional density
+#' \eqn{p(x | c)}, the proportions describe the unlabelled items, and the
+#' reported observed log-likelihood drops the labelled items' log-weight
+#' terms. This is the usual treatment of separate (class-conditional)
+#' sampling of labelled data (Hosmer, 1973, Biometrics 29:761-770; Saerens,
+#' Latinne & Decaestecker, 2002, Neural Computation 14:21-41).
+#' \code{predictNewBatch()} needs no change: the new batch has no labelled
+#' items.
 #' @param batch_weight_prior One of \code{"partial_pooling"},
 #' \code{"global"} or \code{"gp"}, controlling whether/how mixture weights
 #' vary by batch. The default, \code{NULL}, means \code{"partial_pooling"}
@@ -446,6 +462,7 @@ runBatchMix <- function(X,
                         kappa = 0.01,
                         shift_sd_prior_scale = NULL,
                         prior_reference = NULL,
+                        labels_inform_weights = TRUE,
                         # -- MVN_MIXED-only --
                         column_type = NULL,
                         censor_code = NULL,
@@ -550,7 +567,8 @@ runBatchMix <- function(X,
     pp_mu_prior_sd = pp_mu_prior_sd,
     kappa = kappa,
     shift_sd_prior_scale = shift_sd_prior_scale,
-    prior_reference = prior_reference
+    prior_reference = prior_reference,
+    labels_inform_weights = labels_inform_weights
   )
 
   mcmc_out

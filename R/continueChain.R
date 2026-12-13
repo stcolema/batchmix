@@ -200,6 +200,7 @@ continueChain <- function(mcmc_output,
     censor_code = mcmc_output$censor_code,
     shift_sd_prior_scale = mcmc_output$shift_sd_prior_scale,
     prior_reference = mcmc_output$prior_reference,
+    labels_inform_weights = !isFALSE(mcmc_output$labels_inform_weights),
     verbose = FALSE,
     .warm_start = list(state = state)
   )

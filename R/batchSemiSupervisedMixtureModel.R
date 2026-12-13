@@ -142,6 +142,7 @@ batchSemiSupervisedMixtureModel <- function(X,
                                             kappa = 0.01,
                                             shift_sd_prior_scale = NULL,
                                             prior_reference = NULL,
+                                            labels_inform_weights = TRUE,
                                             # -- MVN_MIXED-only --
                                             column_type = NULL,
                                             censor_code = NULL,
@@ -436,6 +437,11 @@ batchSemiSupervisedMixtureModel <- function(X,
     prior_reference <- list(location = as.numeric(loc), covariance = unname(cv))
   }
 
+  if (!is.logical(labels_inform_weights) || length(labels_inform_weights) != 1L ||
+    is.na(labels_inform_weights)) {
+    stop("labels_inform_weights must be TRUE or FALSE.")
+  }
+
   initial_parameters <- prepareInitialParameters(
     initial_class_means,
     initial_class_covariance,
@@ -505,6 +511,7 @@ batchSemiSupervisedMixtureModel <- function(X,
     extra_args$prior_location <- prior_reference$location
     extra_args$prior_covariance <- prior_reference$covariance
   }
+  if (!labels_inform_weights) extra_args$labels_inform_weights <- FALSE
 
   # Pull samples from the mixture model
   if (type == "MVN") {
@@ -738,6 +745,7 @@ batchSemiSupervisedMixtureModel <- function(X,
   if (!is.null(shift_sd_prior_scale)) mcmc_output$shift_sd_prior_scale <- shift_sd_prior_scale
   if (translate_locations) mcmc_output$translate_locations <- TRUE
   if (!is.null(prior_reference)) mcmc_output$prior_reference <- prior_reference
+  if (!labels_inform_weights) mcmc_output$labels_inform_weights <- FALSE
 
   # A thin S3 wrapper (this is still a plain list - every existing `$`
   # access keeps working unchanged) so the console shows a short

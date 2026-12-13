@@ -82,6 +82,10 @@ struct ChainSettings {
   arma::vec prior_location;
   arma::mat prior_covariance;
 
+  // Whether labelled items count towards the class proportions (see
+  // sampler::setLabelsInformWeights()).
+  bool labels_inform_weights;
+
   // Sampler state to resume from (see continueChain()); empty to start
   // from the defaults.
   Rcpp::List warm_start;
@@ -116,6 +120,7 @@ struct ChainSettings {
     translate_locations(settings.containsElementNamed("translate_locations") && Rcpp::as<bool>(settings["translate_locations"])),
     prior_location(settings.containsElementNamed("prior_location") ? Rcpp::as<arma::vec>(settings["prior_location"]) : arma::vec()),
     prior_covariance(settings.containsElementNamed("prior_covariance") ? Rcpp::as<arma::mat>(settings["prior_covariance"]) : arma::mat()),
+    labels_inform_weights(!settings.containsElementNamed("labels_inform_weights") || Rcpp::as<bool>(settings["labels_inform_weights"])),
     warm_start(Rcpp::as<Rcpp::List>(settings["warm_start"])) {}
 };
 
@@ -325,6 +330,7 @@ Rcpp::List runSemisupervisedChain(
   if(cs.prior_location.n_elem > 0) {
     s.setPriorReference(cs.prior_location, cs.prior_covariance);
   }
+  s.setLabelsInformWeights(cs.labels_inform_weights);
   s.shift_sd_prior_scale = cs.shift_sd_prior_scale;
   s.translate_locations = cs.translate_locations;
   s.sampleFromPriors();
