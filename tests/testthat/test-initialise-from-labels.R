@@ -82,11 +82,9 @@ test_that("fits record whether they started from the labelled items", {
     )
   }
   expect_equal(run(d$fixed)$initialised_from_labels, c(means = TRUE, covariance = TRUE))
-  expect_equal(
-    run(d$fixed, control = batchmixControl(initialise_from_labels = FALSE))$initialised_from_labels,
-    c(means = FALSE, covariance = FALSE)
-  )
-  expect_equal(run(rep(0, nrow(d$X)))$initialised_from_labels, c(means = FALSE, covariance = FALSE))
+  # Absent when nothing was set, so fits match earlier versions field for field.
+  expect_null(run(d$fixed, control = batchmixControl(initialise_from_labels = FALSE))$initialised_from_labels)
+  expect_null(run(rep(0, nrow(d$X)))$initialised_from_labels)
   # Starting values passed by the user take precedence.
   own <- run(d$fixed, initial_class_means = matrix(c(0, 0, 4, 4), 2, 2))
   expect_equal(own$initialised_from_labels, c(means = FALSE, covariance = TRUE))
@@ -112,4 +110,15 @@ test_that("one sweep from the labelled moments allocates well-separated items co
     # values, a median of 50%).
     expect_gte(mean(fit$samples[1, unl] == d$labels[unl]), 0.95, label = type)
   }
+})
+
+test_that("starting values from the labels work with one feature", {
+  d <- make_two_class(P = 1)
+  m <- batchmix:::jitterStartingValues(batchmix:::labelledClassMoments(d$X, d$labels, d$fixed, 2))
+  expect_equal(dim(m$means), c(1, 2))
+  expect_equal(dim(m$covariance), c(1, 1, 2))
+  fit <- batchSemiSupervisedMixtureModel(d$X, 10, 10, d$labels, d$fixed, d$batch,
+    type = "MVN", K_max = 2, verbose = FALSE
+  )
+  expect_true(all(fit$initialised_from_labels))
 })

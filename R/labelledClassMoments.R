@@ -81,11 +81,13 @@ jitterStartingValues <- function(moments, n_cap = 50) {
   K <- ncol(moments$means)
   n_eff <- pmin(moments$n, n_cap)
   for (k in seq_len(K)) {
-    L <- chol(moments$spread[, , k] / n_eff[k])
+    # matrix(): with P = 1, [, , k] drops to a scalar.
+    L <- chol(matrix(moments$spread[, , k], P, P) / n_eff[k])
     moments$means[, k] <- moments$means[, k] + drop(crossprod(L, stats::rnorm(P)))
     if (!is.null(moments$covariance)) {
       nu <- max(n_eff[k], P + 2)
-      moments$covariance[, , k] <- stats::rWishart(1, nu, moments$covariance[, , k] / nu)[, , 1]
+      Sigma <- matrix(moments$covariance[, , k], P, P)
+      moments$covariance[, , k] <- stats::rWishart(1, nu, Sigma / nu)[, , 1]
     }
   }
   moments

@@ -110,8 +110,8 @@
 #' two-class example with 120 labelled and 2,100 unlabelled items, all four
 #' chains settled in such a mode (prevalence 0.84 against 0.10) and passed
 #' R-hat and ESS checks; started from the labelled moments, all four found the
-#' main mode. Fits without labelled items are unchanged. The fit records what
-#' was set as \code{initialised_from_labels}. Set \code{FALSE} to reproduce
+#' main mode. Fits without labelled items are unchanged. The fit records which
+#' were set as \code{initialised_from_labels}, absent if neither was. Set \code{FALSE} to reproduce
 #' fits from earlier versions.
 #' @param auto_tune Logical; if \code{TRUE} (the default), every proposal
 #' window above is adapted during the first \code{n_burn} iterations via

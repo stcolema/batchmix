@@ -772,8 +772,9 @@ batchSemiSupervisedMixtureModel <- function(X,
   if (!is.null(prior_reference)) mcmc_output$prior_reference <- prior_reference
   if (!labels_inform_weights) mcmc_output$labels_inform_weights <- FALSE
   # Whether the class means and covariances started near the labelled
-  # items' moments (control$initialise_from_labels) rather than at prior draws.
-  mcmc_output$initialised_from_labels <- initialised_from_labels
+  # items' moments (control$initialise_from_labels) rather than at prior
+  # draws; absent when neither did, as in earlier versions.
+  if (any(initialised_from_labels)) mcmc_output$initialised_from_labels <- initialised_from_labels
 
   # A thin S3 wrapper (this is still a plain list - every existing `$`
   # access keeps working unchanged) so the console shows a short

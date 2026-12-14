@@ -14,7 +14,7 @@
   with spread set by the class's number of labelled items capped at 50, so chains start apart and a class with
   few labels, as under very unbalanced labels, is not started as if its moments were known. Means are set only
   if every class has a labelled item. Starting values passed by the user take precedence, fits without
-  labelled items are unchanged, and the fit records what was set as `initialised_from_labels`. Fixed-seed
+  labelled items are unchanged, and the fit records which were set as `initialised_from_labels` (absent if neither). Fixed-seed
   output of semi-supervised fits changes; `batchmixControl(initialise_from_labels = FALSE)` reproduces
   earlier fits.
 
