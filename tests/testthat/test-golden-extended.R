@@ -9,8 +9,9 @@
 # new batch. Like the original fixtures, they are compared at tolerance 0: a
 # refactor that keeps the arithmetic and the order of random draws gives
 # bit-identical output. They pin the sampler without the translation move
-# (batchmixControl(translate_locations = FALSE)), which is also the check
-# that turning it off reproduces fits from before it became the default.
+# and with prior-drawn starting values (batchmixControl(translate_locations =
+# FALSE, initialise_from_labels = FALSE)), which is also the check that
+# turning both off reproduces fits from before they became the default.
 
 golden_types <- c("MVN", "MVT", "MVN_LKJ", "MVN_MIXED")
 
@@ -24,7 +25,7 @@ golden_data <- function(type, B = 3) {
   d
 }
 
-golden_fit <- function(type, d, seed, control = batchmixControl(translate_locations = FALSE), ...) {
+golden_fit <- function(type, d, seed, control = batchmixControl(translate_locations = FALSE, initialise_from_labels = FALSE), ...) {
   set.seed(seed)
   batchSemiSupervisedMixtureModel(
     d$X, n_iter = 40, thin = 5, d$labels, d$fixed_semi, d$batch_vec, type = type,
@@ -60,7 +61,7 @@ for (type in golden_types) {
       d <- golden_data(type)
       fit <- golden_fit(type, d, 2002,
         batch_weight_prior = "global", include_interaction = TRUE, m_scale = 0.5,
-        sample_s_scale = FALSE, control = batchmixControl(auto_tune = FALSE, translate_locations = FALSE)
+        sample_s_scale = FALSE, control = batchmixControl(auto_tune = FALSE, translate_locations = FALSE, initialise_from_labels = FALSE)
       )
       expect_matches_golden(fit, paste0(slug(type), "-global-interaction-fixed"))
     })

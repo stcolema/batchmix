@@ -388,6 +388,31 @@ batchSemiSupervisedMixtureModel <- function(X,
     stop("censor_code must be an N x P matrix matching the dimensions of X.")
   }
 
+  # Start the class means and covariances near the labelled items' moments
+  # rather than at prior draws. The first sweep reallocates every unlabelled
+  # item from the starting parameters, so starting labels alone do not
+  # reach the parameters, and a chain started from prior draws can settle
+  # in a poor local mode that reallocation one item at a time cannot leave.
+  # Each chain draws its own start around the moments (see
+  # jitterStartingValues()), so chains start apart and a class with few
+  # labels is not started as if its moments were known.
+  # MVN_MIXED is excluded: its censored and binary columns are not on the
+  # scale of the class means.
+  initialised_from_labels <- c(means = FALSE, covariance = FALSE)
+  if (isTRUE(control$initialise_from_labels) && is.null(warm_start) &&
+    type %in% c("MVN", "MVT", "MVN_LKJ") && any(fixed == 1) &&
+    (is.null(initial_class_means) || is.null(initial_class_covariance))) {
+    moments <- jitterStartingValues(labelledClassMoments(X, initial_labels, fixed, K_max))
+    if (is.null(initial_class_means) && !is.null(moments$means)) {
+      initial_class_means <- moments$means
+      initialised_from_labels["means"] <- TRUE
+    }
+    if (is.null(initial_class_covariance) && !is.null(moments$covariance)) {
+      initial_class_covariance <- moments$covariance
+      initialised_from_labels["covariance"] <- TRUE
+    }
+  }
+
   # Check if an initial value is passed for any of the parameters. Prepare the
   # parameters to be passed to C++.
   class_mean_passed <- !is.null(initial_class_means)
@@ -746,6 +771,9 @@ batchSemiSupervisedMixtureModel <- function(X,
   if (translate_locations) mcmc_output$translate_locations <- TRUE
   if (!is.null(prior_reference)) mcmc_output$prior_reference <- prior_reference
   if (!labels_inform_weights) mcmc_output$labels_inform_weights <- FALSE
+  # Whether the class means and covariances started near the labelled
+  # items' moments (control$initialise_from_labels) rather than at prior draws.
+  mcmc_output$initialised_from_labels <- initialised_from_labels
 
   # A thin S3 wrapper (this is still a plain list - every existing `$`
   # access keeps working unchanged) so the console shows a short

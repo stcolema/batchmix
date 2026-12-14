@@ -1,5 +1,23 @@
 # batchmix 3.0.0
 
+## Starting values from the labelled items (20261214)
+
+* New `batchmixControl()` setting `initialise_from_labels`, `TRUE` by default, for types MVN, MVT and
+  MVN_LKJ. Each chain now starts the class means and covariances near the labelled items' moments instead
+  of at draws from the prior. Before, the first sweep reallocated every unlabelled item from prior-drawn
+  parameters, so `initial_labels` for unlabelled items had no effect on the start, and chains could settle in
+  a local mode far worse than the main one that updating one item at a time cannot leave. In a semi-synthetic
+  two-class example (120 labelled, 2,100 unlabelled items) all four chains settled in such a mode, with
+  prevalence 0.84 against a true 0.10 and an observed log-likelihood about 1,200 below the main mode, and
+  passed R-hat and ESS checks. The centres are each class's sample mean and its sample covariance shrunk
+  towards the pooled within-class covariance (pseudo-count P + 1). Each chain draws its own start around them,
+  with spread set by the class's number of labelled items capped at 50, so chains start apart and a class with
+  few labels, as under very unbalanced labels, is not started as if its moments were known. Means are set only
+  if every class has a labelled item. Starting values passed by the user take precedence, fits without
+  labelled items are unchanged, and the fit records what was set as `initialised_from_labels`. Fixed-seed
+  output of semi-supervised fits changes; `batchmixControl(initialise_from_labels = FALSE)` reproduces
+  earlier fits.
+
 ## Labelled items chosen by class (20261213)
 
 * New argument `labels_inform_weights` for `runBatchMix()`, `fitBatchMix()` and

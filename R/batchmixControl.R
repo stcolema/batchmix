@@ -84,6 +84,35 @@
 #' \eqn{c}, so their spread across draws reflects how weakly the priors fix
 #' this level. Set \code{FALSE} to reproduce fits from earlier versions
 #' exactly.
+#' @param initialise_from_labels Logical, default \code{TRUE}. If \code{TRUE}
+#' and there are labelled items, each chain starts the class means and
+#' covariances near the labelled items' moments instead of at draws from the
+#' prior. The centres are each class's sample mean and its sample covariance
+#' shrunk towards the pooled within-class covariance (pseudo-count
+#' \eqn{P + 1}), so a class with one or two labelled items still gets a usable
+#' covariance. Each chain then draws its own start around them: class
+#' \eqn{k}'s mean from a normal with covariance \eqn{\hat\Sigma_k / n}, and its
+#' covariance from a Wishart with mean \eqn{\hat\Sigma_k} and \eqn{n} degrees of
+#' freedom (at least \eqn{P + 2}), where \eqn{n} is the class's number of
+#' labelled items capped at 50. Chains therefore start apart, as between-chain
+#' diagnostics assume, the noise is mild when a class has many labels (about
+#' 0.14 within-class SDs on the mean), and a class with few labels, as when the
+#' labels are very unbalanced, starts with spread to match. Means are set only
+#' if every class has a labelled item, and covariances only if the pooled
+#' covariance is positive definite; otherwise the prior draw is kept. Starting
+#' values passed as \code{initial_class_means} or
+#' \code{initial_class_covariance} take precedence. Types \code{"MVN"},
+#' \code{"MVT"} and \code{"MVN_LKJ"} only. The reason: the first sweep
+#' reallocates every unlabelled item from the starting parameters, so
+#' \code{initial_labels} for unlabelled items do not reach them, and a chain
+#' started from prior draws can settle in a local mode far worse than the main
+#' one, which updating one item at a time cannot leave. In a semi-synthetic
+#' two-class example with 120 labelled and 2,100 unlabelled items, all four
+#' chains settled in such a mode (prevalence 0.84 against 0.10) and passed
+#' R-hat and ESS checks; started from the labelled moments, all four found the
+#' main mode. Fits without labelled items are unchanged. The fit records what
+#' was set as \code{initialised_from_labels}. Set \code{FALSE} to reproduce
+#' fits from earlier versions.
 #' @param auto_tune Logical; if \code{TRUE} (the default), every proposal
 #' window above is adapted during the first \code{n_burn} iterations via
 #' Robbins-Monro diminishing adaptation, instead of staying fixed at the
@@ -117,7 +146,8 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
                             auto_tune = TRUE,
                             n_burn = NULL,
                             gp_sampler = c("auto", "ess", "rw", "pg"),
-                            translate_locations = TRUE) {
+                            translate_locations = TRUE,
+                            initialise_from_labels = TRUE) {
   gp_sampler <- match.arg(gp_sampler)
   control <- list(
     mu_proposal_window = mu_proposal_window,
@@ -134,10 +164,11 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
     auto_tune = auto_tune,
     n_burn = n_burn,
     gp_sampler = gp_sampler,
-    translate_locations = translate_locations
+    translate_locations = translate_locations,
+    initialise_from_labels = initialise_from_labels
   )
 
-  window_fields <- setdiff(names(control), c("auto_tune", "n_burn", "gp_sampler", "translate_locations"))
+  window_fields <- setdiff(names(control), c("auto_tune", "n_burn", "gp_sampler", "translate_locations", "initialise_from_labels"))
   for (field in window_fields) {
     value <- control[[field]]
     if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || value <= 0) {
@@ -150,6 +181,10 @@ batchmixControl <- function(mu_proposal_window = 0.5**2,
 
   if (!is.logical(translate_locations) || length(translate_locations) != 1L || is.na(translate_locations)) {
     stop("batchmixControl(): `translate_locations` must be a single logical value (TRUE/FALSE).", call. = FALSE)
+  }
+
+  if (!is.logical(initialise_from_labels) || length(initialise_from_labels) != 1L || is.na(initialise_from_labels)) {
+    stop("batchmixControl(): `initialise_from_labels` must be a single logical value (TRUE/FALSE).", call. = FALSE)
   }
 
   if (!is.logical(auto_tune) || length(auto_tune) != 1L || is.na(auto_tune)) {
